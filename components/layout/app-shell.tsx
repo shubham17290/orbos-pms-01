@@ -1,0 +1,50 @@
+'use client';
+
+import { useEffect, useState, type ReactNode } from 'react';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { Header } from '@/components/layout/header';
+import { SidebarContent } from '@/components/layout/sidebar';
+import { cn } from '@/lib/utils';
+
+const SIDEBAR_STORAGE_KEY = 'pms-sidebar-collapsed';
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  useEffect(() => {
+    setCollapsed(window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true');
+  }, []);
+
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(!prev));
+      return !prev;
+    });
+  };
+
+  return (
+    <div className="min-h-screen bg-background">
+      <aside
+        className={cn(
+          'fixed inset-y-0 left-0 z-30 hidden border-r border-border bg-sidebar transition-[width] duration-200 ease-out lg:block',
+          collapsed ? 'w-[72px]' : 'w-64',
+        )}
+      >
+        <SidebarContent collapsed={collapsed} onToggleCollapse={toggleCollapsed} />
+      </aside>
+
+      <div className={cn('flex min-h-screen flex-col transition-[padding] duration-200 ease-out', collapsed ? 'lg:pl-[72px]' : 'lg:pl-64')}>
+        <Header onOpenMobileNav={() => setMobileNavOpen(true)} />
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+      </div>
+
+      <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+        <SheetContent side="left" className="w-72 bg-sidebar p-0">
+          <SheetTitle className="sr-only">Main navigation</SheetTitle>
+          <SidebarContent onNavigate={() => setMobileNavOpen(false)} />
+        </SheetContent>
+      </Sheet>
+    </div>
+  );
+}

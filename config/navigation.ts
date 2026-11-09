@@ -1,0 +1,34 @@
+import {
+  Activity,
+  Calendar,
+  CalendarRange,
+  CheckSquare,
+  LayoutDashboard,
+  ListChecks,
+  Repeat,
+  Settings,
+  Target,
+  type LucideIcon,
+} from 'lucide-react';
+
+export interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+}
+
+export const NAV_ITEMS: NavItem[] = [
+  { href: '/dashboard', label: 'Overview', icon: LayoutDashboard },
+  { href: '/goals', label: 'My Goals', icon: Target },
+  { href: '/tasks', label: 'Tasks', icon: CheckSquare },
+  { href: '/planner', label: 'Planner', icon: CalendarRange },
+  { href: '/calendar', label: 'Calendar', icon: Calendar },
+  { href: '/habits', label: 'Habits', icon: Repeat },
+  { href: '/routines', label: 'Routines', icon: ListChecks },
+  { href: '/activity', label: 'Activity', icon: Activity },
+  { href: '/settings', label: 'Settings', icon: Settings },
+];
+
+export function findNavItem(pathname: string): NavItem | undefined {
+  return NAV_ITEMS.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`));
+}
