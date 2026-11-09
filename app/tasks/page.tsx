@@ -1,0 +1,223 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useTasks, useGoals } from '@/hooks/use-planner-data';
+import { PageHeader } from '@/components/shared/page-header';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Search, Plus, List, Kanban, CheckSquare } from 'lucide-react';
+import { PRIORITIES, TASK_STATUSES, DEFAULT_TASK_CATEGORIES } from '@/lib/constants/planner';
+import { useDataRefresh } from '@/hooks/use-data-refresh';
+import { toast } from 'sonner';
+import { deleteTask, updateTask } from '@/services/tasks.service';
+import { TaskFormDialog } from '@/features/tasks/components/task-form-dialog';
+import { TaskKanban } from '@/features/tasks/components/task-kanban';
+import type { Task } from '@/types/planner';
+import { cn } from '@/lib/utils';
+
+export default function TasksPage() {
+  const { version, notifyDataChanged } = useDataRefresh();
+  const tasks = useTasks();
+  const goals = useGoals();
+  const [openTask, setOpenTask] = useState(false);
+  const [view, setView] = useState<'list' | 'kanban'>('list');
+  const [filterView, setFilterView] = useState<'all' | 'today' | 'upcoming' | 'overdue' | 'completed'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  if (tasks.loading || goals.loading) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Tasks" description="Manage your daily tasks and to-dos." />
+        <div className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
+          <div className="skeleton-shimmer h-8 w-32 mx-auto" />
+        </div>
+      </div>
+    );
+  }
+
+  if (tasks.error || goals.error) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Tasks" description="Manage your daily tasks and to-dos." />
+        <div className="rounded-lg border border-destructive/50 bg-destructive/50 p-6 text-destructive">
+          <p className="font-medium">Unable to load tasks.</p>
+          <p className="text-sm">{tasks.error ?? goals.error}</p>
+          <Button onClick={() => notifyDataChanged()} size="sm">Retry</Button>
+        </div>
+      </div>
+    );
+  }
+
+  const taskList = (tasks.data ?? []).filter((t) => t.parentTaskId === null).filter((t) => {
+    const today = new Date().toISOString().slice(0, 10);
+    if (filterView === 'today') return t.dueDate === today && t.status !== 'completed';
+    if (filterView === 'upcoming') return t.dueDate !== null && t.dueDate > today && t.status !== 'completed';
+    if (filterView === 'overdue') return t.dueDate !== null && t.dueDate < today && t.status !== 'completed';
+    if (filterView === 'completed') return t.status === 'completed';
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      return t.title.toLowerCase().includes(q) || t.description.toLowerCase().includes(q) || t.category.toLowerCase().includes(q);
+    }
+    return true;
+  });
+
+  const goalTitles = new Map((goals.data ?? []).map((g) => [g.id, g.title]));
+
+  return (
+    <>
+      <TaskFormDialog open={openTask} onOpenChange={setOpenTask} />
+      <div className="space-y-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <h2 className="text-display text-foreground">Tasks</h2>
+            <p className="mt-1 text-body text-muted-foreground">
+              Capture what needs doing, set priorities, and track progress one task at a time.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button onClick={() => setOpenTask(true)} className="gap-1.5 sm:px-4">
+              <Plus className="h-4 w-4" aria-hidden /> New task
+            </Button>
+          </div>
+        </div>
+
+        <Card className="overflow-hidden">
+          <CardHeader className="pb-4">
+            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              <div className="flex items-center gap-2">
+                <Search className="h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search tasks..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full"
+                />
+              </div>
+              <ViewFilter
+                value={filterView}
+                onChange={(v) => setFilterView(v as any)}
+              />
+              <div className="flex items-center gap-2">
+                <span className="text-caption text-muted-foreground">View</span>
+                <ButtonGroup>
+                  <Button variant={view === 'list' ? 'default' : 'outline'} size="sm" onClick={() => setView('list')} aria-label="List view">
+                    <List className="h-4 w-4" />
+                  </Button>
+                  <Button variant={view === 'kanban' ? 'default' : 'outline'} size="sm" onClick={() => setView('kanban')} aria-label="Kanban view">
+                    <Kanban className="h-4 w-4" />
+                  </Button>
+                </ButtonGroup>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {view === 'list' ? (
+              <TasksListView tasks={taskList} goalTitles={goalTitles} onToggle={async (id, status) => { await updateTask(id, { status } as any); notifyDataChanged(); }} onEdit={() => {}} onDelete={async (id) => { await deleteTask(id); notifyDataChanged(); toast.success('Task deleted'); }} />
+            ) : (
+              <TaskKanban tasks={taskList} today={new Date().toISOString().slice(0, 10)} goalTitles={goalTitles} onMove={(task: { id: string }, status: string) => { updateTask(task.id, { status } as any).then(() => notifyDataChanged()); }} onEdit={(task: any) => {}} onDelete={(task) => { deleteTask(task.id).then(() => { notifyDataChanged(); toast.success('Task deleted'); }); }} />
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </>
+  );
+}
+
+function ViewFilter({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const options = [
+    { value: 'all', label: 'All tasks' },
+    { value: 'today', label: 'Today' },
+    { value: 'upcoming', label: 'Upcoming' },
+    { value: 'overdue', label: 'Overdue' },
+    { value: 'completed', label: 'Completed' },
+  ];
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="text-caption font-medium text-muted-foreground">Filter</label>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value as any)}
+        className="h-9 rounded-md border border-input bg-background px-3 text-body text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function ButtonGroup({ children }: { children: React.ReactNode }) {
+  return <div className="inline-flex" role="group">{children}</div>;
+}
+
+function TasksListView({ tasks, goalTitles, onToggle, onEdit, onDelete }: { tasks: Task[]; goalTitles: Map<string, string>; onToggle: (id: string, status: string) => void; onEdit: (t: Task) => void; onDelete: (id: string) => void }) {
+  if (tasks.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-16 text-center">
+        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-accent text-accent-foreground mb-3">
+          <CheckSquare className="h-6 w-6" aria-hidden />
+        </div>
+        <p className="text-body text-muted-foreground">No tasks match your filters.</p>
+      </div>
+    );
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <ul className="divide-y divide-border">
+      {tasks.map((task) => {
+        const done = task.status === 'completed';
+        const goalTitle = task.goalId ? goalTitles.get(task.goalId) : undefined;
+        return (
+          <li key={task.id} className="p-3 hover:bg-secondary/50 transition-colors">
+            <div className="flex items-start gap-3">
+              <input
+                type="checkbox"
+                checked={done}
+                onChange={() => onToggle(task.id, done ? 'todo' : 'completed')}
+                className="h-5 w-5 shrink-0 mt-0.5"
+                aria-label={`Mark "${task.title}" as ${done ? 'to do' : 'completed'}`}
+              />
+              <div className="flex-1 min-w-0">
+                <h4 className={cn('text-body font-medium truncate', done && 'text-muted-foreground line-through')}>
+                  {task.title}
+                </h4>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-muted-foreground">
+                  {task.dueDate && (
+                    <span className="inline-flex items-center gap-1">
+                      <time className={done ? 'text-muted-foreground' : 'text-foreground'}>{task.dueDate}</time>
+                    </span>
+                  )}
+                  {goalTitle && (
+                    <span className="inline-flex items-center gap-1 max-w-[200px]">
+                      <span className="truncate">{goalTitle}</span>
+                    </span>
+                  )}
+                  <span className="font-medium">{task.category}</span>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-caption font-medium', done ? 'bg-secondary text-secondary-foreground' : { urgent: 'bg-destructive/15 text-destructive', high: 'bg-warning/15 text-warning', medium: 'bg-accent text-accent-foreground', low: 'bg-secondary text-secondary-foreground' }[task.priority] ?? 'bg-secondary text-secondary-foreground')}>
+                  {task.priority.charAt(0).toUpperCase() + task.priority.slice(1)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onDelete(task.id)}
+                  className="h-7 w-7 rounded-md text-muted-foreground hover:bg-secondary hover:text-destructive transition-colors"
+                  aria-label="Delete task"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

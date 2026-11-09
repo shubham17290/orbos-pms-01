@@ -44,3 +44,100 @@ export interface Task {
   createdAt: string;
   updatedAt: string;
 }
+
+/* ------------------------------------------------------------------ */
+/* Habits                                                             */
+/* ------------------------------------------------------------------ */
+
+export type HabitFrequency = 'daily' | 'weekly';
+
+export interface Habit {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  frequency: HabitFrequency;
+  targetDays: number[]; // weekday indices (0 = Sunday) for weekly habits
+  startDate: string; // yyyy-MM-dd
+  reminderPreference: boolean;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HabitEntry {
+  id: string;
+  habitId: string;
+  date: string; // yyyy-MM-dd
+  completed: boolean;
+  createdAt: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Routines                                                           */
+/* ------------------------------------------------------------------ */
+
+export interface RoutineActivity {
+  id: string;
+  routineId: string;
+  title: string;
+  durationMinutes: number;
+  order: number;
+}
+
+export interface Routine {
+  id: string;
+  name: string;
+  description: string;
+  activities: RoutineActivity[]; // restored original type
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Activity log                                                       */
+/* ------------------------------------------------------------------ */
+
+export type ActivityType =
+  | 'goal_created'
+  | 'goal_completed'
+  | 'task_created'
+  | 'task_completed'
+  | 'habit_completed'
+  | 'routine_completed';
+
+export interface ActivityLog {
+  id: string;
+  type: ActivityType;
+  entityType: 'goal' | 'task' | 'habit' | 'routine';
+  entityId: string;
+  title: string;
+  description: string | null;
+  createdAt: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Auth                                                               */
+/* ------------------------------------------------------------------ */
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  avatarUrl: string | null;
+  bio: string | null;
+  theme: 'light' | 'dark' | 'system';
+  dateFormat: string;
+  timeFormat: string;
+  weekStartsOn: 0 | 1;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Session {
+  id: string;
+  userId: string;
+  token: string;
+  expiresAt: string;
+}

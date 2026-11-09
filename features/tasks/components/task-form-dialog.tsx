@@ -59,8 +59,8 @@ function toTaskInput(values: TaskFormValues): TaskInput {
   return {
     title: values.title,
     description: values.description,
-    status: values.status,
-    priority: values.priority,
+    status: values.status as any,
+    priority: values.priority as any,
     category: values.category,
     dueDate: values.dueDate || null,
     dueTime: values.dueTime || null,
