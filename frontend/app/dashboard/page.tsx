@@ -1,0 +1,367 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useGoals, useTasks } from '@/hooks/use-planner-data';
+import { buildDashboardStats } from '@/features/dashboard/utils/dashboard-stats';
+import { todayKey, formatDateKey, formatTimeKey } from '@/lib/dates';
+import { PageHeader } from '@/components/shared/page-header';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Progress } from '@/components/ui/progress';
+import { Button } from '@/components/ui/button';
+import { TaskItem } from '@/features/tasks/components/task-item';
+import { TaskFormDialog } from '@/features/tasks/components/task-form-dialog';
+import { GoalFormDialog } from '@/features/goals/components/goal-form-dialog';
+import { Plus, CheckCircle2, Clock, Target, Activity, TrendingUp, Calendar, RefreshCw } from 'lucide-react';
+import { useDataRefresh } from '@/hooks/use-data-refresh';
+import { toast } from 'sonner';
+import { toggleHabitEntry, getHabitEntry, fetchHabits } from '@backend/services/habits.service';
+import type { Habit } from '@backend/types/planner';
+import { cn } from '@/lib/utils';
+import { StatCard } from '@/components/shared/stat-card';
+import { SectionHeader } from '@/components/shared/section-header';
+import { EmptyState } from '@/components/shared/empty-state';
+import { List } from 'lucide-react';
+
+export default function DashboardPage() {
+  const { version, notifyDataChanged } = useDataRefresh();
+  const goals = useGoals();
+  const tasks = useTasks();
+  const today = todayKey();
+  const [habits, setHabits] = useState<Habit[]>([]);
+  const [habitLoading, setHabitLoading] = useState(true);
+  const [openTask, setOpenTask] = useState(false);
+  const [openGoal, setOpenGoal] = useState(false);
+
+  useEffect(() => {
+    fetchHabits().then((h) => { setHabits(h); setHabitLoading(false); });
+  }, [version]);
+
+  if (goals.loading || tasks.loading || habitLoading) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Overview" description="Your personal command center" />
+        <div className="grid gap-4 md:grid-cols-3">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <Card key={i} className="h-48">
+              <CardContent className="p-6">
+                <div className="flex h-full items-center justify-center">
+                  <div className="skeleton-shimmer h-8 w-24" />
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (goals.error || tasks.error) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Overview" description="Your personal command center" />
+        <div className="rounded-lg border border-destructive/50 bg-destructive/50 p-6 text-destructive">
+          <p className="font-medium">Unable to load data.</p>
+          <p className="text-sm">{goals.error ?? tasks.error}</p>
+          <Button onClick={() => notifyDataChanged()} size="sm">Retry</Button>
+        </div>
+      </div>
+    );
+  }
+
+  const stats = buildDashboardStats(goals.data ?? [], tasks.data ?? [], today);
+
+  async function toggleHabit(habitId: string, date: string, completed: boolean) {
+    try {
+      await toggleHabitEntry(habitId, date, completed);
+      notifyDataChanged();
+      setHabits(prev => prev.map(h => (h.id === habitId ? { ...h } : h)));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not update habit');
+    }
+  }
+
+  return (
+    <>
+      <TaskFormDialog open={openTask} onOpenChange={setOpenTask} />
+      <GoalFormDialog open={openGoal} onOpenChange={setOpenGoal} />
+      <div className="space-y-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between animate-fade-in">
+          <div className="min-w-0">
+            <h2 className="text-display text-foreground">Overview</h2>
+            <p className="mt-1 text-body text-muted-foreground">
+              {formatDateKey(new Date().toISOString().slice(0, 10), 'EEEE, MMM d, yyyy')}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button onClick={() => notifyDataChanged()} size="icon" className="hidden md:flex" aria-label="Refresh">
+              <RefreshCw className="h-4 w-4" />
+            </Button>
+            <Button onClick={() => setOpenTask(true)} className="gap-1.5 sm:px-4">
+              <Plus className="h-4 w-4" aria-hidden /> New task
+            </Button>
+            <Button variant="outline" onClick={() => setOpenGoal(true)} className="gap-1.5 sm:px-4">
+              <Target className="h-4 w-4" aria-hidden /> New goal
+            </Button>
+          </div>
+        </div>
+
+        {/* Overview Statistics */}
+        <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 animate-fade-in" style={{ animationDelay: '0.05s' }}>
+          <StatCard
+            title="Active Goals"
+            value={stats.activeGoals}
+            icon={<Target className="h-5 w-5" />}
+          />
+          <StatCard
+            title="Pending Tasks"
+            value={stats.pendingTasks}
+            icon={<Clock className="h-5 w-5" />}
+          />
+          <StatCard
+            title="Completed Today"
+            value={stats.completedTasks}
+            icon={<CheckCircle2 className="h-5 w-5" />}
+          />
+          <StatCard
+            title="Weekly Completion"
+            value={`${stats.weeklyCompletionPercent}%`}
+            trend={{ label: '', value: stats.weeklyCompletionPercent, positive: stats.weeklyCompletionPercent >= 50 }}
+            icon={<TrendingUp className="h-5 w-5" />}
+          />
+        </section>
+
+        <div className="grid gap-6 md:grid-cols-12">
+          {/* Today's Tasks */}
+          <section className="md:col-span-8 lg:col-span-8 animate-fade-in" style={{ animationDelay: '0.1s' }}>
+            <Card className="overflow-hidden">
+              <SectionHeader
+                title="Today&apos;s Tasks"
+                icon={<Calendar className="section-title-icon" />}
+                action={<a href="/tasks" className="text-caption text-primary hover:underline font-medium">View all</a>}
+              />
+              <CardContent className="p-6">
+                {stats.todaysTasks.length === 0 ? (
+                  <EmptyState
+                    icon={CheckCircle2}
+                    title="No tasks due today"
+                    description="Great job! Add a task to get started."
+                    action={
+                      <Button variant="outline" size="sm" onClick={() => setOpenTask(true)}>
+                        <Plus className="mr-2 h-4 w-4" aria-hidden /> Create task
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <ul className="space-y-2">
+                    {stats.todaysTasks.map((task) => {
+                      const due = task.dueTime ? `${formatDateKey(task.dueDate ?? today, 'MMM d')}, ${formatTimeKey(task.dueTime)}` : formatDateKey(task.dueDate ?? today, 'MMM d');
+                      return (
+                        <li key={task.id} className="animate-fade-in" style={{ animationDelay: '0.05s' }}>
+                          <TaskItem
+                            task={task}
+                            today={today}
+                            onToggle={async (t) => {
+                              const { updateTask } = await import('@backend/services/tasks.service');
+                              await updateTask(t.id, { status: t.status === 'completed' ? 'todo' : 'completed' } as any);
+                              notifyDataChanged();
+                            }}
+                            onEdit={() => setOpenTask(true)}
+                            onDelete={async () => {
+                              const { deleteTask } = await import('@backend/services/tasks.service');
+                              await deleteTask(task.id);
+                              notifyDataChanged();
+                              toast.success('Task deleted');
+                            }}
+                          />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          </section>
+
+          {/* Goals Overview */}
+          <section className="md:col-span-4 lg:col-span-4 animate-fade-in" style={{ animationDelay: '0.15s' }}>
+            <Card className="overflow-hidden">
+              <SectionHeader
+                title="Goals Overview"
+                icon={<Target className="section-title-icon" />}
+              />
+              <CardContent className="p-6">
+                {stats.activeGoalProgress.length === 0 ? (
+                  <EmptyState
+                    icon={Target}
+                    title="No active goals"
+                    description="Create your first goal to start tracking progress."
+                    action={
+                      <Button variant="outline" size="sm" asChild>
+                        <a href="/goals">Create goal</a>
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <ul className="space-y-4">
+                    {stats.activeGoalProgress.map(({ goal, progress }) => (
+                      <li key={goal.id} className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-body font-medium text-foreground truncate">{goal.title}</span>
+                          <span className="text-caption font-medium text-foreground">{progress.percent}%</span>
+                        </div>
+                        <Progress value={progress.percent} className="h-2.5" />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="mt-4">
+                  <Button variant="outline" asChild size="sm" className="w-full">
+                    <a href="/goals">Manage goals</a>
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </section>
+
+          {/* Habit Tracker */}
+          <section className="md:col-span-4 lg:col-span-4 mt-6 md:mt-0 animate-fade-in" style={{ animationDelay: '0.2s' }}>
+            <Card className="overflow-hidden">
+              <SectionHeader
+                title="Today&apos;s Habits"
+                icon={<Activity className="section-title-icon" />}
+                action={<Button variant="outline" size="sm" asChild><a href="/habits">Manage</a></Button>}
+              />
+              <CardContent className="p-6">
+                {habits.length === 0 ? (
+                  <EmptyState
+                    icon={Activity}
+                    title="No habits yet"
+                    description="Create your first habit to start tracking consistency."
+                    action={
+                      <Button variant="outline" size="sm" onClick={() => setOpenGoal(true)}>Create habit</Button>
+                    }
+                  />
+                ) : (
+                  <ul className="space-y-3">
+                    {habits.map((habit) => {
+                      const isApplicable = habit.frequency === 'daily' ||
+                        (habit.frequency === 'weekly' && habit.targetDays.includes(new Date().getDay()));
+                      const entry = getHabitEntrySync(habit.id, today);
+                      const done = entry?.completed ?? false;
+                      return (
+                        <li key={habit.id} className="flex items-center justify-between gap-3 p-2.5 rounded-lg border border-transparent hover:bg-secondary/50 transition-colors group">
+                          <div className="min-w-0 flex items-center gap-2.5 flex-1">
+                            <span className={cn('block text-body truncate', done && 'text-muted-foreground line-through')}>
+                              {habit.name}
+                            </span>
+                            {!isApplicable && (
+                              <span className="text-[10px] text-muted-foreground uppercase tracking-wider">Not today</span>
+                            )}
+                          </div>
+                          <Button
+                            size="icon"
+                            onClick={() => toggleHabit(habit.id, today, !done)}
+                            aria-label={done ? `Mark ${habit.name} incomplete` : `Mark ${habit.name} complete`}
+                            disabled={!isApplicable}
+                            className={cn('h-8 w-8', !isApplicable && 'opacity-50 cursor-not-allowed')}
+                          >
+                            {done ? (
+                              <CheckCircle2 className="h-5 w-5 text-success" />
+                            ) : (
+                              <CheckCircle2 className="h-5 w-5 text-muted-foreground group-hover:text-primary" />
+                            )}
+                          </Button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          </section>
+
+          {/* Upcoming Schedule */}
+          <section className="md:col-span-8 lg:col-span-8 mt-6 md:mt-0 animate-fade-in" style={{ animationDelay: '0.25s' }}>
+            <Card className="overflow-hidden">
+              <SectionHeader
+                title="Upcoming Schedule"
+                icon={<Calendar className="section-title-icon" />}
+              />
+              <CardContent className="p-6">
+                {stats.upcomingTasks.length === 0 ? (
+                  <EmptyState
+                    icon={Calendar}
+                    title="No upcoming tasks"
+                    description="Everything is under control for now."
+                  />
+                ) : (
+                  <ul className="space-y-2">
+                    {stats.upcomingTasks.slice(0, 5).map((task) => (
+                      <li key={task.id} className="flex items-center justify-between gap-3 p-3 rounded-lg border border-transparent hover:bg-secondary/50 transition-colors">
+                        <div className="min-w-0 flex items-center gap-2 flex-1">
+                          <span className="text-body truncate">{task.title}</span>
+                          <span className="text-caption text-muted-foreground">
+                            {formatDateKey(task.dueDate ?? today, 'MMM d')}
+                            {task.dueTime && ` · ${formatTimeKey(task.dueTime)}`}
+                          </span>
+                        </div>
+                        <Badge variant="outline" className="font-medium">
+                          {task.priority.charAt(0).toUpperCase() + task.priority.slice(1)}
+                        </Badge>
+                      </li>
+                    ))}
+                    {stats.upcomingTasks.length > 5 && (
+                      <li className="text-center py-3 text-caption text-muted-foreground">
+                        +{stats.upcomingTasks.length - 5} more
+                      </li>
+                    )}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          </section>
+
+          {/* Productivity Analytics */}
+          <section className="md:col-span-4 lg:col-span-4 mt-6 md:mt-0 animate-fade-in" style={{ animationDelay: '0.3s' }}>
+            <Card className="overflow-hidden">
+              <SectionHeader
+                title="Weekly Activity"
+                icon={<TrendingUp className="section-title-icon" />}
+              />
+              <CardContent className="p-6">
+                <div className="h-48 flex items-end gap-2">
+                  {stats.dailyCompletions.map((day) => (
+                    <div key={day.date} className="flex flex-col items-center gap-1.5 w-full" style={{ flex: 1 }}>
+                      <div
+                        className="rounded-t-md bg-primary transition-all duration-300"
+                        style={{
+                          height: `${(day.completed / Math.max(1, Math.max(...stats.dailyCompletions.map((d) => d.completed)))) * 100}%`,
+                        }}
+                      />
+                      <span className="text-[10px] text-muted-foreground">{day.label}</span>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-4 space-y-2">
+                  <div className="flex justify-between text-body">
+                    <span className="text-muted-foreground">Completed this week</span>
+                    <span className="font-medium text-foreground">{stats.weeklyCompletedCount}</span>
+                  </div>
+                  <div className="flex justify-between text-body">
+                    <span className="text-muted-foreground">Weekly completion</span>
+                    <span className="font-medium text-foreground">{stats.weeklyCompletionPercent}%</span>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </section>
+        </div>
+      </div>
+    </>
+  );
+
+  function getHabitEntrySync(habitId: string, date: string): { completed: boolean } | null {
+    return null;
+  }
+}

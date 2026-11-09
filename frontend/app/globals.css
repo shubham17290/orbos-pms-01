@@ -1,0 +1,137 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 224 20% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 224 20% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 224 20% 12%;
+    --primary: 221 83% 45%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 14% 95%;
+    --secondary-foreground: 224 20% 16%;
+    --muted: 220 14% 96%;
+    --muted-foreground: 220 9% 40%;
+    --accent: 221 80% 96%;
+    --accent-foreground: 221 83% 36%;
+    --destructive: 0 72% 46%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 60% 32%;
+    --success-foreground: 0 0% 100%;
+    --warning: 35 92% 40%;
+    --warning-foreground: 0 0% 100%;
+    --border: 220 13% 90%;
+    --input: 220 13% 90%;
+    --ring: 221 83% 45%;
+    --sidebar: 220 14% 98%;
+    --radius: 0.75rem;
+    --chart-1: 221 83% 53%;
+    --chart-2: 152 60% 40%;
+    --chart-3: 35 92% 50%;
+    --chart-4: 220 9% 60%;
+    --chart-5: 0 72% 56%;
+  }
+
+  .dark {
+    --background: 224 24% 7%;
+    --foreground: 210 20% 96%;
+    --card: 224 22% 10%;
+    --card-foreground: 210 20% 96%;
+    --popover: 224 22% 10%;
+    --popover-foreground: 210 20% 96%;
+    --primary: 217 91% 62%;
+    --primary-foreground: 224 30% 8%;
+    --secondary: 224 16% 16%;
+    --secondary-foreground: 210 20% 96%;
+    --muted: 224 16% 15%;
+    --muted-foreground: 218 12% 66%;
+    --accent: 224 30% 18%;
+    --accent-foreground: 213 90% 82%;
+    --destructive: 0 72% 62%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 55% 52%;
+    --success-foreground: 224 30% 8%;
+    --warning: 38 92% 58%;
+    --warning-foreground: 224 30% 8%;
+    --border: 224 16% 19%;
+    --input: 224 16% 19%;
+    --ring: 217 91% 62%;
+    --sidebar: 224 24% 9%;
+    --chart-1: 217 91% 62%;
+    --chart-2: 152 55% 52%;
+    --chart-3: 38 92% 58%;
+    --chart-4: 218 12% 66%;
+    --chart-5: 0 72% 62%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+  }
+
+  /* Smooth page transitions */
+  @keyframes fade-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .animate-fade-in {
+    animation: fade-in 0.2s ease-out forwards;
+  }
+}
+
+@layer components {
+  .skeleton-shimmer {
+    @apply animate-pulse rounded-md bg-muted;
+  }
+
+  /* Premium card variants */
+  .card-elevated {
+    @apply rounded-xl border border-border bg-card text-card-foreground shadow-sm;
+  }
+
+  .card-interactive {
+    @apply card-elevated hover:shadow-md transition-shadow duration-200;
+  }
+
+  /* Section header consistency */
+  .section-header {
+    @apply flex items-center justify-between border-b border-border px-6 py-4;
+  }
+
+  .section-title {
+    @apply flex items-center gap-2;
+  }
+
+  .section-title-icon {
+    @apply h-5 w-5 text-muted-foreground shrink-0;
+  }
+
+  .section-title-text {
+    @apply text-heading font-semibold text-foreground;
+  }
+
+  /* Status chip consistency */
+  .status-chip {
+    @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium leading-tight;
+  }
+
+  /* Empty state helper */
+  .empty-state-icon {
+    @apply flex h-12 w-12 items-center justify-center rounded-full bg-accent text-accent-foreground mb-3 shrink-0;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}
