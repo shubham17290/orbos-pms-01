@@ -93,7 +93,7 @@ export default function HabitsPage() {
 
   return (
     <>
-      <HabitFormDialog open={openAdd} onOpenChange={setOpenAdd} onSubmit={addHabit} />
+      {openAdd && <HabitFormDialog open={openAdd} onOpenChange={setOpenAdd} onSubmit={addHabit} />}
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
@@ -330,6 +330,8 @@ function HabitFormDialog({ open, onOpenChange, onSubmit }: { open: boolean; onOp
     reminderPreference: true,
   });
   const [selectedDays, setSelectedDays] = useState<number[]>([]);
+
+  if (!open) return null;
 
   return (
     <div>

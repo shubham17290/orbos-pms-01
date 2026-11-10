@@ -108,7 +108,7 @@ export default function RoutinesPage() {
 
   return (
     <>
-      <RoutineFormDialog open={openAdd} onOpenChange={setOpenAdd} onSubmit={addRoutine} />
+      {openAdd && <RoutineFormDialog open={openAdd} onOpenChange={setOpenAdd} onSubmit={addRoutine} />}
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
@@ -224,6 +224,8 @@ function RoutineFormDialog({ open, onOpenChange, onSubmit }: { open: boolean; on
     description: '',
     activities: [{ title: '', durationMinutes: 10 }],
   });
+
+  if (!open) return null;
 
   return (
     <div>

@@ -14,7 +14,6 @@ import { toast } from 'sonner';
 import { deleteGoal, updateGoal, createMilestone, updateMilestone, deleteMilestone } from '@backend/services/goals.service';
 import { GoalFormDialog } from '@/features/goals/components/goal-form-dialog';
 import { TaskFormDialog } from '@/features/tasks/components/task-form-dialog';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { notFound } from 'next/navigation';
 import { Target, Plus, Edit, Trash2, CheckCircle2, Clock, Calendar, ArrowLeft } from 'lucide-react';
@@ -56,9 +55,19 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <Link href="/goals" className="text-caption text-muted-foreground hover:text-foreground">
-              <ArrowLeft className="mr-1.5 h-4 w-4" aria-hidden /> Back to goals
-            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                if (window.history.length > 1) {
+                  router.back();
+                } else {
+                  router.push('/goals');
+                }
+              }}
+              className="inline-flex items-center text-caption text-muted-foreground hover:text-foreground"
+            >
+              <ArrowLeft className="mr-1.5 h-4 w-4" aria-hidden /> Back
+            </button>
             <h1 className={cn('text-display text-foreground', g.status === 'completed' && 'text-muted-foreground')}>
               {g.title}
             </h1>

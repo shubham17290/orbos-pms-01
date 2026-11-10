@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useGoals } from '@/hooks/use-planner-data';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -151,9 +152,12 @@ function GoalsListView({ goals, onDelete, onToggleStatus }: { goals: Goal[]; onD
           <li key={goal.id} className="p-4 hover:bg-secondary/50 transition-colors">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div className="flex flex-col gap-1">
-                <h4 className={cn('text-body font-medium truncate', goal.status === 'completed' && 'text-muted-foreground line-through')}>
+                <Link
+                  href={`/goals/${goal.id}`}
+                  className={cn('text-body font-medium truncate hover:underline', goal.status === 'completed' && 'text-muted-foreground line-through')}
+                >
                   {goal.title}
-                </h4>
+                </Link>
                 <p className="text-caption text-muted-foreground truncate">{goal.description}</p>
                 <div className="flex items-center gap-2 text-caption text-muted-foreground">
                   <span>{goal.category.replace(/_/g, ' ')}</span>
