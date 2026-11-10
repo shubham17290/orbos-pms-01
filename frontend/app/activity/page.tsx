@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { fetchActivities } from '@backend/services/activity.service';
-import { formatDateKey } from '@/lib/dates';
+import { formatTimestamp } from '@/lib/dates';
 import { Activity, Target, CheckSquare, ListChecks } from 'lucide-react';
 import type { ActivityLog } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
@@ -103,7 +103,7 @@ export default function ActivityPage() {
                     </div>
                     <div className="flex items-end gap-1">
                       <Badge variant="outline" className="text-caption">{typeInfo?.label}</Badge>
-                      <span className="text-caption text-muted-foreground">{formatDateKey(a.createdAt, 'MMM d, yyyy · h:mm a')}</span>
+                      <span className="text-caption text-muted-foreground">{formatTimestamp(a.createdAt)}</span>
                     </div>
                   </div>
                 );

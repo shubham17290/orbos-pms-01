@@ -17,6 +17,10 @@ export function formatDateKey(dateKey: string, pattern = 'MMM d, yyyy'): string 
   return format(new Date(year, month - 1, day), pattern);
 }
 
+export function formatTimestamp(timestamp: string, pattern = 'MMM d, yyyy · h:mm a'): string {
+  return format(new Date(timestamp), pattern);
+}
+
 export function formatTimeKey(timeKey: string): string {
   const [hours, minutes] = timeKey.split(':').map(Number);
   return format(new Date(2000, 0, 1, hours, minutes), 'h:mm a');
