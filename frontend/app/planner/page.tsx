@@ -56,7 +56,7 @@ export default function PlannerPage() {
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <h2 className="text-display text-foreground">Planner</h2>
+            <h2 className="font-display text-[1.55rem] font-normal uppercase leading-[1.1] tracking-[0.03em] text-foreground">Planner</h2>
             <p className="mt-1 text-body text-muted-foreground">
               Organize your tasks across days and weeks.
             </p>

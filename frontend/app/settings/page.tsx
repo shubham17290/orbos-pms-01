@@ -72,10 +72,10 @@ export default function SettingsPage() {
           <CardDescription>Update your personal information.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
-          <div className="grid gap-6 md:grid-cols-12">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
             <div className="md:col-span-4 lg:col-span-3 flex flex-col items-center gap-3">
-              <div className="flex h-24 w-24 items-center justify-center rounded-full bg-accent text-accent-foreground">
-                <span className="text-2xl font-semibold">{user?.name.charAt(0) ?? 'S'}</span>
+              <div className="flex h-24 w-24 items-center justify-center rounded-[22px] border border-[#3B4757] bg-[#1B2530] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.07)]">
+                <span className="font-display text-3xl uppercase text-primary">{user?.name.charAt(0) ?? 'S'}</span>
               </div>
               {!editing && (
                 <Button variant="outline" size="sm" onClick={() => setEditing(true)} className="w-full">

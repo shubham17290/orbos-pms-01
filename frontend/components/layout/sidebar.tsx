@@ -2,9 +2,10 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronsLeft, ChevronsRight, Layers } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { NAV_ITEMS } from '@/config/navigation';
+import { BrandMark } from '@/components/layout/brand-mark';
 import { cn } from '@/lib/utils';
 
 interface SidebarContentProps {
@@ -19,13 +20,14 @@ export function SidebarContent({ collapsed = false, onToggleCollapse, onNavigate
   return (
     <div className="flex h-full flex-col">
       <div className={cn('flex h-16 items-center gap-3 px-4', collapsed && 'justify-center px-0')}>
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-card">
-          <Layers className="h-5 w-5" aria-hidden />
-        </div>
+        <BrandMark className="p-1.5" tileClassName="h-10 w-10" />
         {!collapsed && (
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-foreground">Personal OS</p>
-            <p className="truncate text-caption text-muted-foreground">Student workspace</p>
+          <div className="min-w-0 leading-none">
+            <p className="truncate">
+              <span className="font-display text-[0.78rem] font-normal uppercase tracking-[0.24em] text-foreground">Personal</span>{' '}
+              <span className="font-display text-[0.78rem] font-normal uppercase tracking-[0.24em] text-primary">OS</span>
+            </p>
+            <p className="mt-1.5 truncate text-[0.58rem] font-semibold uppercase tracking-[0.28em] text-muted-foreground/80">Student&nbsp;Workspace</p>
           </div>
         )}
       </div>
@@ -45,15 +47,18 @@ export function SidebarContent({ collapsed = false, onToggleCollapse, onNavigate
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
                 collapsed && 'justify-center px-0',
                 active
-                  ? 'bg-accent text-accent-foreground'
-                  : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
+                  ? 'bg-[#1B2530] text-foreground shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]'
+                  : 'text-muted-foreground hover:bg-[#161E28] hover:text-foreground',
               )}
             >
-              {active && !collapsed && (
-                <span className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-primary" aria-hidden />
+              {active && (
+                <span className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-primary shadow-[0_0_8px_0_rgba(213,166,74,0.55)]" aria-hidden />
               )}
-              <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
-              {!collapsed && <span className="truncate">{item.label}</span>}
+              <Icon
+                className={cn('h-[18px] w-[18px] shrink-0 transition-colors', active ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground')}
+                aria-hidden
+              />
+              {!collapsed && <span className="block truncate">{item.label}</span>}
             </Link>
           );
 
@@ -79,7 +84,7 @@ export function SidebarContent({ collapsed = false, onToggleCollapse, onNavigate
             collapsed && 'justify-center',
           )}
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-caption font-semibold text-accent-foreground">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-[#3B4757] bg-[#1B2530] text-caption font-bold text-primary">
             S
           </span>
           {!collapsed && (

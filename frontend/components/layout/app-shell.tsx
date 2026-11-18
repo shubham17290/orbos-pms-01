@@ -1,16 +1,20 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Header } from '@/components/layout/header';
 import { SidebarContent } from '@/components/layout/sidebar';
 import { cn } from '@/lib/utils';
 
 const SIDEBAR_STORAGE_KEY = 'pms-sidebar-collapsed';
+const AUTH_PREFIXES = ['/login', '/register', '/forgot-password'];
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const isAuthRoute = AUTH_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 
   useEffect(() => {
     setCollapsed(window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true');
@@ -22,6 +26,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       return !prev;
     });
   };
+
+  /* Auth pages are a standalone cinematic canvas — no shell, no chrome */
+  if (isAuthRoute) {
+    return <div className="min-h-screen bg-background">{children}</div>;
+  }
 
   return (
     <div className="min-h-screen bg-background">

@@ -27,7 +27,7 @@ export function ProfileMenu() {
           className="ml-1 rounded-full transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           <Avatar className="h-9 w-9">
-            <AvatarFallback className="bg-accent text-caption font-semibold text-accent-foreground">S</AvatarFallback>
+            <AvatarFallback className="border border-[#3B4757] bg-[#1B2530] text-caption font-bold text-primary">S</AvatarFallback>
           </Avatar>
         </button>
       </DropdownMenuTrigger>

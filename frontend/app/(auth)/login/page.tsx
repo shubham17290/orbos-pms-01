@@ -9,6 +9,7 @@ import { Eye, EyeOff, Mail, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import { store } from '@backend/services/store';
 import { useRouter } from 'next/navigation';
+import { AuthShell } from '@/components/layout/auth-shell';
 import { cn } from '@/lib/utils';
 
 export default function LoginPage() {
@@ -37,10 +38,11 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <CardTitle className="text-2xl">Welcome back</CardTitle>
+    <AuthShell>
+      <Card className="w-full border-border">
+        <CardHeader className="space-y-2 text-center">
+          <p className="text-micro">Sign in</p>
+          <CardTitle className="font-display text-[1.55rem] font-normal uppercase tracking-[0.03em]">Welcome back</CardTitle>
           <CardDescription>Sign in to your personal management system.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -91,20 +93,20 @@ export default function LoginPage() {
         <CardFooter className="flex flex-col gap-2 text-center">
           <p className="text-caption text-muted-foreground">
             Don&apos;t have an account?{' '}
-            <Link href="/register" className="text-primary hover:underline font-medium">
+            <Link href="/register" className="text-foreground underline decoration-primary/40 underline-offset-4 hover:decoration-primary font-medium">
               Create one
             </Link>
           </p>
           <p className="text-caption text-muted-foreground">
-            <Link href="/forgot-password" className="text-primary hover:underline font-medium">
+            <Link href="/forgot-password" className="text-foreground underline decoration-primary/40 underline-offset-4 hover:decoration-primary font-medium">
               Forgot password?
             </Link>
           </p>
         </CardFooter>
       </Card>
-      <div className="mt-6 text-[10px] text-muted-foreground text-center">
-        Mock authentication — any email works.
+      <div className="mt-6 text-center text-[10px] uppercase tracking-[0.2em] text-muted-foreground/70">
+        Seeded account — student@example.com · any password works.
       </div>
-    </div>
+    </AuthShell>
   );
 }

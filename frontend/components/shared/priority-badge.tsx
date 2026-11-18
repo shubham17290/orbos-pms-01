@@ -3,10 +3,10 @@ import type { Priority } from '@backend/types/planner';
 import { PRIORITIES } from '@backend/constants/planner';
 
 const PRIORITY_STYLES: Record<Priority, string> = {
-  low: 'bg-secondary text-secondary-foreground',
-  medium: 'bg-accent text-accent-foreground',
-  high: 'bg-warning/15 text-warning',
-  urgent: 'bg-destructive/15 text-destructive',
+  low: 'border-border bg-muted/60 text-muted-foreground',
+  medium: 'border-border bg-accent text-foreground',
+  high: 'border-warning/25 bg-warning/10 text-warning',
+  urgent: 'border-destructive/30 bg-destructive/10 text-destructive',
 };
 
 export function PriorityBadge({ priority, className }: { priority: Priority; className?: string }) {
@@ -14,7 +14,7 @@ export function PriorityBadge({ priority, className }: { priority: Priority; cla
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full px-2 py-0.5 text-caption font-medium',
+        'inline-flex items-center rounded-full border px-2 py-0.5 text-caption font-medium',
         PRIORITY_STYLES[priority],
         className,
       )}

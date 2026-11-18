@@ -41,7 +41,7 @@ export default function TasksPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="Tasks" description="Manage your daily tasks and to-dos." />
-        <div className="rounded-lg border border-destructive/50 bg-destructive/50 p-6 text-destructive">
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
           <p className="font-medium">Unable to load tasks.</p>
           <p className="text-sm">{tasks.error ?? goals.error}</p>
           <Button onClick={() => notifyDataChanged()} size="sm">Retry</Button>
@@ -71,7 +71,7 @@ export default function TasksPage() {
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <h2 className="text-display text-foreground">Tasks</h2>
+            <h2 className="font-display text-[1.55rem] font-normal uppercase leading-[1.1] tracking-[0.03em] text-foreground">Tasks</h2>
             <p className="mt-1 text-body text-muted-foreground">
               Capture what needs doing, set priorities, and track progress one task at a time.
             </p>
@@ -85,7 +85,7 @@ export default function TasksPage() {
 
         <Card className="overflow-hidden">
           <CardHeader className="pb-4">
-            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-4">
               <div className="flex items-center gap-2">
                 <Search className="h-4 w-4 text-muted-foreground" />
                 <Input
@@ -139,7 +139,7 @@ function ViewFilter({ value, onChange }: { value: string; onChange: (v: string) 
       <select
         value={value}
         onChange={(e) => onChange(e.target.value as any)}
-        className="h-9 rounded-md border border-input bg-background px-3 text-body text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        className="h-10 rounded-md border border-border bg-muted/50 px-3 text-body text-foreground transition-colors hover:border-muted-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -192,7 +192,7 @@ function TasksListView({ tasks, goalTitles, onToggle, onEdit, onDelete }: { task
                   )}
                   {goalTitle && (
                     <span className="inline-flex items-center gap-1 max-w-[200px]">
-                      <span className="truncate">{goalTitle}</span>
+                      <span className="block truncate">{goalTitle}</span>
                     </span>
                   )}
                   <span className="font-medium">{task.category}</span>

@@ -4,6 +4,7 @@
 
 @layer base {
   :root {
+    /* Light fallback (settings → Appearance). The product is designed dark-first. */
     --background: 0 0% 100%;
     --foreground: 224 20% 12%;
     --card: 0 0% 100%;
@@ -34,38 +35,42 @@
     --chart-3: 35 92% 50%;
     --chart-4: 220 9% 60%;
     --chart-5: 0 72% 56%;
+    color-scheme: light;
   }
 
   .dark {
-    --background: 224 24% 7%;
-    --foreground: 210 20% 96%;
-    --card: 224 22% 10%;
-    --card-foreground: 210 20% 96%;
-    --popover: 224 22% 10%;
-    --popover-foreground: 210 20% 96%;
-    --primary: 217 91% 62%;
-    --primary-foreground: 224 30% 8%;
-    --secondary: 224 16% 16%;
-    --secondary-foreground: 210 20% 96%;
-    --muted: 224 16% 15%;
-    --muted-foreground: 218 12% 66%;
-    --accent: 224 30% 18%;
-    --accent-foreground: 213 90% 82%;
-    --destructive: 0 72% 62%;
-    --destructive-foreground: 0 0% 100%;
-    --success: 152 55% 52%;
-    --success-foreground: 224 30% 8%;
-    --warning: 38 92% 58%;
-    --warning-foreground: 224 30% 8%;
-    --border: 224 16% 19%;
-    --input: 224 16% 19%;
-    --ring: 217 91% 62%;
-    --sidebar: 224 24% 9%;
-    --chart-1: 217 91% 62%;
-    --chart-2: 152 55% 52%;
-    --chart-3: 38 92% 58%;
-    --chart-4: 218 12% 66%;
-    --chart-5: 0 72% 62%;
+    /* Industrial graphite — navy-charcoal steel with muted gold brand accent */
+    --background: 213.3 29% 6.1%;   /* #0B0F14 — deep charcoal-navy */
+    --foreground: 210 16.7% 95.3%;  /* #F1F3F5 */
+    --card: 211.4 24.7% 16.7%;      /* #202A35 — card graphite */
+    --card-foreground: 210 16.7% 95.3%;
+    --popover: 211.4 28% 14.7%;     /* #1B2530 — elevated graphite */
+    --popover-foreground: 210 16.7% 95.3%;
+    --primary: 39.7 62.3% 56.3%;    /* #D5A64A — muted gold */
+    --primary-foreground: 213.3 20.9% 8.4%; /* #11151A — dark text on gold */
+    --secondary: 211.4 28% 14.7%;   /* #1B2530 — elevated */
+    --secondary-foreground: 210 16.7% 95.3%;
+    --muted: 213.8 28.6% 11%;       /* #141B24 — secondary background */
+    --muted-foreground: 211 14.2% 57.1%; /* #8291A1 */
+    --accent: 212.5 22.2% 21.2%;    /* #2A3542 — steel hover surface */
+    --accent-foreground: 210 16.7% 95.3%;
+    --destructive: 0 52.6% 62%;     /* #D16B6B */
+    --destructive-foreground: 213.3 20.9% 8.4%;
+    --success: 159.4 41.4% 46.9%;   /* #46A987 */
+    --success-foreground: 213.3 20.9% 8.4%;
+    --warning: 39.7 62.3% 56.3%;    /* warning = brand gold */
+    --warning-foreground: 213.3 20.9% 8.4%;
+    --border: 211.2 19.4% 25.3%;    /* #34404D — subtle steel */
+    --input: 211.2 19.4% 25.3%;
+    --ring: 39.7 62.3% 56.3%;       /* gold focus ring */
+    --sidebar: 215 30% 7.8%;        /* #0E131A — deeper than canvas */
+    --radius: 0.75rem;
+    --chart-1: 39.7 62.3% 56.3%;    /* gold */
+    --chart-2: 208.6 26.5% 52%;     /* steel blue */
+    --chart-3: 211 14.2% 57.1%;     /* slate */
+    --chart-4: 159.4 41.4% 46.9%;   /* success */
+    --chart-5: 0 52.6% 62%;         /* error */
+    color-scheme: dark;
   }
 
   * {
@@ -75,6 +80,80 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: 'cv11', 'ss01';
+    /* Controlled radial lighting over machined graphite */
+    background-image:
+      radial-gradient(1100px 750px at 50% -12%, hsl(213 30% 60% / 0.055), transparent 62%),
+      radial-gradient(850px 650px at 88% 112%, hsl(213 30% 60% / 0.038), transparent 58%),
+      radial-gradient(700px 500px at -10% 40%, hsl(213 30% 60% / 0.026), transparent 60%);
+    background-attachment: fixed;
+  }
+
+  /* Film grain — SVG fractal noise, negligible paint cost. Dark canvas only. */
+  .dark body::before {
+    content: '';
+    position: fixed;
+    inset: -50%;
+    z-index: 80;
+    pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+    background-size: 240px 240px;
+    opacity: 0.05;
+    animation: grain-shift 9s steps(6) infinite;
+  }
+
+  /* Controlled vignette — darkens the edges, focuses the centre. Dark canvas only. */
+  .dark body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 79;
+    pointer-events: none;
+    background: radial-gradient(130% 105% at 50% 42%, transparent 52%, hsl(0 0% 0% / 0.42) 100%);
+  }
+
+  ::selection {
+    background: hsl(224 20% 12%);
+    color: hsl(0 0% 100%);
+  }
+  .dark ::selection {
+    background: hsl(39.7 62.3% 56.3%);
+    color: hsl(213.3 20.9% 8.4%);
+  }
+
+  /* Thin, steel scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(211.2 19.4% 25.3%) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: hsl(211.2 19.4% 25.3%);
+    border-radius: 999px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(224 20% 12% / 0.6);
+    outline-offset: 2px;
+  }
+  .dark :focus-visible {
+    outline: 2px solid hsl(39.7 62.3% 56.3% / 0.7);
+    outline-offset: 2px;
+  }
+
+  /* Native controls follow the brand system (checkboxes, range) */
+  .dark input[type='checkbox'],
+  .dark input[type='radio'] {
+    accent-color: hsl(39.7 62.3% 56.3%);
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: hsl(221 83% 45%);
   }
 
   /* Smooth page transitions */
@@ -83,8 +162,30 @@
     to { opacity: 1; transform: translateY(0); }
   }
 
+  @keyframes grain-shift {
+    0%, 100% { transform: translate(0, 0); }
+    20% { transform: translate(-2%, 2%); }
+    40% { transform: translate(2%, -1%); }
+    60% { transform: translate(-1%, -2%); }
+    80% { transform: translate(1%, 2%); }
+  }
+
   .animate-fade-in {
-    animation: fade-in 0.2s ease-out forwards;
+    animation: fade-in 0.25s ease-out forwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+    .dark body::before {
+      animation: none;
+    }
   }
 }
 
@@ -93,22 +194,50 @@
     @apply animate-pulse rounded-md bg-muted;
   }
 
-  /* Premium card variants */
+  /* Premium card variants — matte surface; light theme gets a soft lift, dark theme gets the cinematic treatment */
   .card-elevated {
     @apply rounded-xl border border-border bg-card text-card-foreground shadow-sm;
   }
+  .dark .card-elevated {
+    border-color: hsl(211.2 19.4% 25.3% / 0.9);
+    background-image: linear-gradient(180deg, hsl(210 16.7% 95.3% / 0.03), hsl(210 16.7% 95.3% / 0) 42%);
+    box-shadow: 0 1px 0 0 hsl(210 30% 85% / 0.06) inset, 0 18px 40px -22px rgb(0 0 0 / 0.8);
+  }
 
   .card-interactive {
-    @apply card-elevated hover:shadow-md transition-shadow duration-200;
+    @apply card-elevated transition-all duration-200 hover:border-border hover:bg-secondary;
+  }
+
+  /* Display type — the condensed, poster-grade voice from the reference */
+  .font-display {
+    font-family: var(--font-display), 'Inter', sans-serif;
+    letter-spacing: 0.02em;
+  }
+
+  .display-wordmark {
+    @apply font-display font-black uppercase text-foreground;
+    letter-spacing: 0.04em;
+    line-height: 0.95;
+  }
+
+  /* Hairline divider used across shells and auth */
+  .hairline {
+    @apply border-border;
+  }
+  .dark .hairline {
+    border-color: hsl(211.2 19.4% 25.3% / 0.75);
   }
 
   /* Section header consistency */
   .section-header {
     @apply flex items-center justify-between border-b border-border px-6 py-4;
   }
+  .dark .section-header {
+    border-color: hsl(211.2 19.4% 25.3% / 0.65);
+  }
 
   .section-title {
-    @apply flex items-center gap-2;
+    @apply flex min-w-0 items-center gap-2;
   }
 
   .section-title-icon {
@@ -116,22 +245,35 @@
   }
 
   .section-title-text {
-    @apply text-heading font-semibold text-foreground;
+    @apply min-w-0 text-heading font-semibold leading-tight text-foreground;
   }
 
   /* Status chip consistency */
   .status-chip {
-    @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium leading-tight;
+    @apply inline-flex items-center rounded-full border border-border bg-secondary px-2.5 py-0.5 text-xs font-medium leading-tight text-secondary-foreground;
+  }
+  .dark .status-chip {
+    border-color: hsl(211.2 19.4% 25.3% / 0.8);
   }
 
   /* Empty state helper */
   .empty-state-icon {
-    @apply flex h-12 w-12 items-center justify-center rounded-full bg-accent text-accent-foreground mb-3 shrink-0;
+    @apply mb-3 flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-border bg-secondary text-secondary-foreground;
+  }
+  .dark .empty-state-icon {
+    border-color: hsl(211.2 19.4% 25.3% / 0.8);
+    color: hsl(var(--primary));
   }
 }
 
 @layer utilities {
   .text-balance {
     text-wrap: balance;
+  }
+
+  /* Quiet uppercase micro-label — eyebrows, kickers, meta */
+  .text-micro {
+    @apply text-[0.65rem] font-semibold uppercase text-muted-foreground;
+    letter-spacing: 0.18em;
   }
 }

@@ -27,7 +27,7 @@ const COLUMN_STYLES: Record<TaskStatus, string> = {
 
 export function TaskKanban({ tasks, today, goalTitles, onMove, onEdit, onDelete }: TaskKanbanProps) {
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       {TASK_STATUSES.map((column) => {
         const columnTasks = tasks.filter((t) => t.status === column.value);
         return (
@@ -84,7 +84,7 @@ export function TaskKanban({ tasks, today, goalTitles, onMove, onEdit, onDelete 
                           {due.label}
                         </span>
                       )}
-                      {goalTitle && <span className="max-w-full truncate">{goalTitle}</span>}
+                      {goalTitle && <span className="block max-w-full truncate">{goalTitle}</span>}
                       <Badge variant="outline" className="font-medium">
                         {task.category}
                       </Badge>

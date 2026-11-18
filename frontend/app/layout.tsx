@@ -1,9 +1,10 @@
 import './globals.css';
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import { Inter, Archivo_Black } from 'next/font/google';
 import { Providers } from '@/components/layout/providers';
 
-const inter = Inter({ subsets: ['latin'] });
+const inter = Inter({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
+const archivoBlack = Archivo_Black({ subsets: ['latin'], weight: '400', variable: '--font-display', display: 'swap' });
 
 export const metadata: Metadata = {
   title: 'Personal Management System',
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={inter.className}>
+      <body className={`${inter.variable} ${archivoBlack.variable} ${inter.className} bg-background`}>
         <Providers>{children}</Providers>
       </body>
     </html>

@@ -41,16 +41,33 @@ export default function DashboardPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="Overview" description="Your personal command center" />
-        <div className="grid gap-4 md:grid-cols-3">
-          {[1, 2, 3, 4, 5].map((i) => (
-            <Card key={i} className="h-48">
-              <CardContent className="p-6">
-                <div className="flex h-full items-center justify-center">
-                  <div className="skeleton-shimmer h-8 w-24" />
-                </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[1, 2, 3, 4].map((i) => (
+            <Card key={i} className="h-28">
+              <CardContent className="p-5">
+                <div className="skeleton-shimmer h-3 w-20" />
+                <div className="skeleton-shimmer mt-4 h-6 w-12" />
               </CardContent>
             </Card>
           ))}
+        </div>
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
+          <Card className="md:col-span-8 h-72">
+            <CardContent className="p-6">
+              <div className="skeleton-shimmer h-4 w-36" />
+              <div className="mt-6 space-y-3">
+                {[1, 2, 3].map((i) => <div key={i} className="skeleton-shimmer h-12 w-full" />)}
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="md:col-span-4 h-72">
+            <CardContent className="p-6">
+              <div className="skeleton-shimmer h-4 w-32" />
+              <div className="mt-6 space-y-3">
+                {[1, 2, 3].map((i) => <div key={i} className="skeleton-shimmer h-3 w-full" />)}
+              </div>
+            </CardContent>
+          </Card>
         </div>
       </div>
     );
@@ -60,7 +77,7 @@ export default function DashboardPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="Overview" description="Your personal command center" />
-        <div className="rounded-lg border border-destructive/50 bg-destructive/50 p-6 text-destructive">
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
           <p className="font-medium">Unable to load data.</p>
           <p className="text-sm">{goals.error ?? tasks.error}</p>
           <Button onClick={() => notifyDataChanged()} size="sm">Retry</Button>
@@ -88,13 +105,13 @@ export default function DashboardPage() {
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between animate-fade-in">
           <div className="min-w-0">
-            <h2 className="text-display text-foreground">Overview</h2>
+            <h2 className="font-display text-[1.55rem] font-normal uppercase leading-[1.1] tracking-[0.03em] text-foreground">Overview</h2>
             <p className="mt-1 text-body text-muted-foreground">
               {formatDateKey(new Date().toISOString().slice(0, 10), 'EEEE, MMM d, yyyy')}
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Button onClick={() => notifyDataChanged()} size="icon" className="hidden md:flex" aria-label="Refresh">
+            <Button onClick={() => notifyDataChanged()} size="icon" variant="outline" className="hidden md:flex" aria-label="Refresh">
               <RefreshCw className="h-4 w-4" />
             </Button>
             <Button onClick={() => setOpenTask(true)} className="gap-1.5 sm:px-4">
@@ -107,7 +124,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Overview Statistics */}
-        <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 animate-fade-in" style={{ animationDelay: '0.05s' }}>
+        <section className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4 animate-fade-in" style={{ animationDelay: '0.05s' }}>
           <StatCard
             title="Active Goals"
             value={stats.activeGoals}
@@ -131,7 +148,7 @@ export default function DashboardPage() {
           />
         </section>
 
-        <div className="grid gap-6 md:grid-cols-12">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
           {/* Today's Tasks */}
           <section className="md:col-span-8 lg:col-span-8 animate-fade-in" style={{ animationDelay: '0.1s' }}>
             <Card className="overflow-hidden">
@@ -207,7 +224,7 @@ export default function DashboardPage() {
                     {stats.activeGoalProgress.map(({ goal, progress }) => (
                       <li key={goal.id} className="space-y-2">
                         <div className="flex items-center justify-between">
-                          <span className="text-body font-medium text-foreground truncate">{goal.title}</span>
+                          <span className="block text-body font-medium text-foreground truncate">{goal.title}</span>
                           <span className="text-caption font-medium text-foreground">{progress.percent}%</span>
                         </div>
                         <Progress value={progress.percent} className="h-2.5" />
@@ -225,7 +242,7 @@ export default function DashboardPage() {
           </section>
 
           {/* Habit Tracker */}
-          <section className="md:col-span-4 lg:col-span-4 mt-6 md:mt-0 animate-fade-in" style={{ animationDelay: '0.2s' }}>
+          <section className="md:col-span-6 lg:col-span-4 mt-6 md:mt-0 animate-fade-in" style={{ animationDelay: '0.2s' }}>
             <Card className="overflow-hidden">
               <SectionHeader
                 title="Today&apos;s Habits"
@@ -300,7 +317,7 @@ export default function DashboardPage() {
                     {stats.upcomingTasks.slice(0, 5).map((task) => (
                       <li key={task.id} className="flex items-center justify-between gap-3 p-3 rounded-lg border border-transparent hover:bg-secondary/50 transition-colors">
                         <div className="min-w-0 flex items-center gap-2 flex-1">
-                          <span className="text-body truncate">{task.title}</span>
+                          <span className="block text-body truncate">{task.title}</span>
                           <span className="text-caption text-muted-foreground">
                             {formatDateKey(task.dueDate ?? today, 'MMM d')}
                             {task.dueTime && ` · ${formatTimeKey(task.dueTime)}`}
@@ -323,7 +340,7 @@ export default function DashboardPage() {
           </section>
 
           {/* Productivity Analytics */}
-          <section className="md:col-span-4 lg:col-span-4 mt-6 md:mt-0 animate-fade-in" style={{ animationDelay: '0.3s' }}>
+          <section className="md:col-span-6 lg:col-span-4 mt-6 md:mt-0 animate-fade-in" style={{ animationDelay: '0.3s' }}>
             <Card className="overflow-hidden">
               <SectionHeader
                 title="Weekly Activity"
@@ -331,18 +348,26 @@ export default function DashboardPage() {
               />
               <CardContent className="p-6">
                 <div className="h-48 flex items-end gap-2">
-                  {stats.dailyCompletions.map((day) => (
-                    <div key={day.date} className="flex flex-col items-center gap-1.5 w-full" style={{ flex: 1 }}>
-                      <div
-                        className="rounded-t-md bg-primary transition-all duration-300"
-                        style={{
-                          height: `${(day.completed / Math.max(1, Math.max(...stats.dailyCompletions.map((d) => d.completed)))) * 100}%`,
-                        }}
-                      />
-                      <span className="text-[10px] text-muted-foreground">{day.label}</span>
-                    </div>
-                  ))}
+                  {stats.dailyCompletions.map((day) => {
+                    const max = Math.max(1, ...stats.dailyCompletions.map((d) => d.completed));
+                    const isZero = stats.weeklyCompletedCount === 0;
+                    return (
+                      <div key={day.date} className="flex h-full w-full flex-col items-center justify-end gap-1.5" style={{ flex: 1 }}>
+                        {!isZero && (
+                          <div
+                            className="w-full rounded-t-[3px] bg-primary transition-all duration-300"
+                            style={{ height: `${(day.completed / max) * 100}%` }}
+                          />
+                        )}
+                        <div className="h-1.5 w-full border-t border-border" aria-hidden />
+                        <span className="text-[10px] text-muted-foreground">{day.label}</span>
+                      </div>
+                    );
+                  })}
                 </div>
+                {stats.weeklyCompletedCount === 0 && (
+                  <p className="mt-2 text-center text-caption text-muted-foreground">No completions logged this week yet.</p>
+                )}
                 <div className="mt-4 space-y-2">
                   <div className="flex justify-between text-body">
                     <span className="text-muted-foreground">Completed this week</span>

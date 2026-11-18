@@ -18,7 +18,7 @@ export function SectionHeader({ title, icon, description, action, className }: S
         <h3 className="section-title-text">{title}</h3>
       </div>
       {description && <p className="text-caption text-muted-foreground">{description}</p>}
-      {action && <div className="ml-auto flex items-center gap-2">{action}</div>}
+      {action && <div className="ml-auto flex shrink-0 items-center gap-2">{action}</div>}
     </div>
   );
 }
