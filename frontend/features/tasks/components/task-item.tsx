@@ -56,7 +56,7 @@ export function TaskItem({ task, today, goalTitle, subtaskProgress, onToggle, on
           {goalTitle && (
             <span className="inline-flex max-w-[200px] items-center gap-1">
               <Target className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              <span className="truncate">{goalTitle}</span>
+              <span className="block truncate">{goalTitle}</span>
             </span>
           )}
           {subtaskProgress && subtaskProgress.total > 0 && (

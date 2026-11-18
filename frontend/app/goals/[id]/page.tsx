@@ -68,7 +68,7 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
             >
               <ArrowLeft className="mr-1.5 h-4 w-4" aria-hidden /> Back
             </button>
-            <h1 className={cn('text-display text-foreground', g.status === 'completed' && 'text-muted-foreground')}>
+            <h1 className={cn('font-display text-[1.55rem] font-normal uppercase leading-[1.1] tracking-[0.03em] text-foreground', g.status === 'completed' && 'text-muted-foreground')}>
               {g.title}
             </h1>
             <p className="mt-1 text-body text-muted-foreground">{g.description}</p>
@@ -83,7 +83,7 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
           </div>
         </div>
 
-        <div className="grid gap-6 md:grid-cols-12">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
           <section className="md:col-span-8 lg:col-span-8">
             <div className="rounded-lg border bg-card text-card-foreground shadow-card overflow-hidden">
               <div className="p-6">
@@ -140,7 +140,7 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
                   <ul className="space-y-3">
                     {g.milestones.map((m) => (
                       <div key={m.id} className="flex items-center justify-between gap-3 p-3 rounded-lg border border-transparent hover:bg-secondary/50 transition-colors">
-                        <div className="flex items-center gap-3 flex-1">
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
                           <input
                             type="checkbox"
                             checked={m.completed}

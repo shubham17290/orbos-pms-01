@@ -54,7 +54,7 @@ function SearchResults({ onNavigate }: { onNavigate: (href: string) => void }) {
               onSelect={() => onNavigate(`/tasks?task=${task.id}`)}
             >
               <CheckSquare className="mr-2 h-4 w-4 text-muted-foreground" aria-hidden />
-              <span className="truncate">{task.title}</span>
+              <span className="block truncate">{task.title}</span>
               {task.dueDate && (
                 <span className="ml-auto pl-3 text-caption text-muted-foreground">{formatDateKey(task.dueDate, 'MMM d')}</span>
               )}
@@ -67,7 +67,7 @@ function SearchResults({ onNavigate }: { onNavigate: (href: string) => void }) {
           {goals.data.map((goal) => (
             <CommandItem key={goal.id} value={`goal ${goal.title} ${goal.category}`} onSelect={() => onNavigate(`/goals/${goal.id}`)}>
               <Target className="mr-2 h-4 w-4 text-muted-foreground" aria-hidden />
-              <span className="truncate">{goal.title}</span>
+              <span className="block truncate">{goal.title}</span>
             </CommandItem>
           ))}
         </CommandGroup>

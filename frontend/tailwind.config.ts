@@ -10,9 +10,13 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['var(--font-sans)', 'Inter', 'system-ui', 'sans-serif'],
+        display: ['var(--font-display)', 'var(--font-sans)', 'Inter', 'sans-serif'],
+      },
       fontSize: {
-        'display': ['1.75rem', { lineHeight: '1.2', letterSpacing: '-0.02em', fontWeight: '600' }],
-        'heading': ['1.125rem', { lineHeight: '1.2', letterSpacing: '-0.01em', fontWeight: '600' }],
+        'display': ['1.75rem', { lineHeight: '1.15', letterSpacing: '-0.02em', fontWeight: '700' }],
+        'heading': ['1.125rem', { lineHeight: '1.25', letterSpacing: '-0.01em', fontWeight: '600' }],
         'body': ['0.875rem', { lineHeight: '1.5' }],
         'caption': ['0.75rem', { lineHeight: '1.5' }],
       },
@@ -22,7 +26,8 @@ const config: Config = {
         sm: 'calc(var(--radius) - 4px)',
       },
       boxShadow: {
-        card: '0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.06)',
+        card: '0 1px 0 0 rgb(255 255 255 / 0.05) inset, 0 18px 40px -22px rgb(0 0 0 / 0.8)',
+        glow: '0 0 0 1px rgb(213 166 74 / 0.28), 0 10px 32px -12px rgb(213 166 74 / 0.22), 0 2px 6px 0 rgb(0 0 0 / 0.5)',
       },
       colors: {
         background: 'hsl(var(--background))',

@@ -12,9 +12,9 @@ interface StatCardProps {
 export function StatCard({ title, value, icon, trend }: StatCardProps) {
   return (
     <div className="card-elevated p-5">
-      <div className="flex items-center justify-between mb-3">
-        <p className="text-caption font-medium text-muted-foreground">{title}</p>
-        {icon}
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <p className="text-micro">{title}</p>
+        <span className="text-muted-foreground [&>svg]:h-4 [&>svg]:w-4">{icon}</span>
       </div>
       <div className="flex items-baseline gap-1">
         <span className="text-2xl font-bold text-foreground">{value}</span>

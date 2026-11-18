@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Mail, Lock } from 'lucide-react';
 import { toast } from 'sonner';
+import { AuthShell } from '@/components/layout/auth-shell';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
@@ -23,16 +24,17 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <CardTitle className="text-2xl">Forgot password</CardTitle>
+    <AuthShell>
+      <Card className="w-full border-border">
+        <CardHeader className="space-y-2 text-center">
+          <p className="text-micro">Reset</p>
+          <CardTitle className="font-display text-[1.55rem] font-normal uppercase tracking-[0.03em]">Forgot password</CardTitle>
           <CardDescription>Enter your email to reset your password.</CardDescription>
         </CardHeader>
         <CardContent>
           {sent ? (
             <div className="text-center py-8">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-success text-success-foreground mx-auto mb-3">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-border bg-secondary text-foreground">
                 <Lock className="h-6 w-6" aria-hidden />
               </div>
               <h3 className="text-body font-medium text-foreground">Check your email</h3>
@@ -65,12 +67,12 @@ export default function ForgotPasswordPage() {
         <CardFooter className="flex flex-col gap-2 text-center">
           <p className="text-caption text-muted-foreground">
             Remember your password?{' '}
-            <Link href="/login" className="text-primary hover:underline font-medium">
+            <Link href="/login" className="text-foreground underline decoration-primary/40 underline-offset-4 hover:decoration-primary font-medium">
               Sign in
             </Link>
           </p>
         </CardFooter>
       </Card>
-    </div>
+    </AuthShell>
   );
 }

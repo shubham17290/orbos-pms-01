@@ -1,20 +1,7 @@
-'use client';
-
-import { ThemeProvider } from 'next-themes';
-import { TooltipProvider } from '@/components/ui/tooltip';
-import { DataRefreshProvider } from '@/hooks/use-data-refresh';
-import { Toaster } from '@/components/ui/sonner';
 import type { ReactNode } from 'react';
 
+/* Root layout already provides ThemeProvider/AppShell context for the app.
+   Auth routes bypass the app shell (see components/layout/app-shell.tsx). */
 export default function AuthLayout({ children }: { children: ReactNode }) {
-  return (
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-      <TooltipProvider delayDuration={150}>
-        <DataRefreshProvider>
-          {children}
-          <Toaster richColors closeButton position="bottom-right" />
-        </DataRefreshProvider>
-      </TooltipProvider>
-    </ThemeProvider>
-  );
+  return <>{children}</>;
 }

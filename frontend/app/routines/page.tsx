@@ -112,7 +112,7 @@ export default function RoutinesPage() {
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <h2 className="text-display text-foreground">Routines</h2>
+            <h2 className="font-display text-[1.55rem] font-normal uppercase leading-[1.1] tracking-[0.03em] text-foreground">Routines</h2>
             <p className="mt-1 text-body text-muted-foreground">
               Build structured routines for mornings, evenings, study sessions, and more.
             </p>
@@ -136,7 +136,7 @@ export default function RoutinesPage() {
             }
           />
         ) : (
-          <div className="grid gap-4 md:grid-cols-12">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
             {routines.map((routine) => (
               <section key={routine.id} className="md:col-span-6 lg:col-span-4 card-elevated overflow-hidden animate-fade-in" style={{ animationDelay: '0.05s' }}>
                 <div className="p-5">
@@ -186,7 +186,7 @@ export default function RoutinesPage() {
                         }}
                       >
                         <span className="text-caption text-muted-foreground shrink-0">{a.order}</span>
-                        <span className="text-caption text-foreground truncate">{a.title}</span>
+                        <span className="block text-caption text-foreground truncate">{a.title}</span>
                         <span className="ml-auto text-caption text-muted-foreground">{a.durationMinutes} min</span>
                         <MoveHorizontal className="h-4 w-4 text-muted-foreground group-hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity" aria-hidden />
                       </div>

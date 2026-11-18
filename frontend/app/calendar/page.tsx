@@ -40,7 +40,7 @@ export default function CalendarPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="Calendar" description="See tasks, deadlines and events across the month." />
-        <div className="rounded-lg border border-destructive/50 bg-destructive/50 p-6 text-destructive">
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
           <p className="font-medium">Unable to load data.</p>
           <p className="text-sm">{tasks.error ?? goals.error}</p>
           <Button onClick={() => notifyDataChanged()} size="sm">Retry</Button>
@@ -72,7 +72,7 @@ export default function CalendarPage() {
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <h2 className="text-display text-foreground">Calendar</h2>
+            <h2 className="font-display text-[1.55rem] font-normal uppercase leading-[1.1] tracking-[0.03em] text-foreground">Calendar</h2>
             <p className="mt-1 text-body text-muted-foreground">
               View your tasks, deadlines, and milestones across the month.
             </p>

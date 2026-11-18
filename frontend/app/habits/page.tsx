@@ -97,7 +97,7 @@ export default function HabitsPage() {
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <h2 className="text-display text-foreground">Habits</h2>
+            <h2 className="font-display text-[1.55rem] font-normal uppercase leading-[1.1] tracking-[0.03em] text-foreground">Habits</h2>
             <p className="mt-1 text-body text-muted-foreground">
               Track daily habits, build consistency, and watch your streaks grow.
             </p>
@@ -116,7 +116,7 @@ export default function HabitsPage() {
           </div>
         </div>
 
-        <div className="grid gap-6 md:grid-cols-12">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
           {/* Monthly visualization */}
           <section className="md:col-span-8 lg:col-span-8">
             <div className="card-elevated p-6">
@@ -212,7 +212,7 @@ export default function HabitsPage() {
                       const done = entry?.completed ?? false;
                       return (
                         <div key={habit.id} className="flex items-center justify-between gap-3 p-3 rounded-lg border border-transparent hover:bg-secondary/50 transition-colors group">
-                          <div className="flex items-center gap-3 flex-1">
+                          <div className="flex min-w-0 flex-1 items-center gap-3">
                             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-foreground shrink-0">
                               <Flame className="h-5 w-5" aria-hidden />
                             </div>
@@ -220,7 +220,7 @@ export default function HabitsPage() {
                               <span className={cn('block text-body font-medium truncate', done && 'text-muted-foreground line-through')}>
                                 {habit.name}
                               </span>
-                              <span className="text-caption text-muted-foreground truncate">{habit.description}</span>
+                              <span className="block text-caption text-muted-foreground truncate">{habit.description}</span>
                             </div>
                           </div>
                           <div className="flex items-center gap-1.5">

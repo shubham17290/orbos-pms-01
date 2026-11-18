@@ -31,7 +31,7 @@ export function Header({ onOpenMobileNav }: HeaderProps) {
   }, []);
 
   return (
-    <header className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+    <header className="sticky top-0 z-20 border-b border-border bg-background/70 backdrop-blur-xl supports-[backdrop-filter]:bg-background/55">
       <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
         <Button
           variant="ghost"
@@ -45,15 +45,16 @@ export function Header({ onOpenMobileNav }: HeaderProps) {
 
         <h1 className="truncate text-heading text-foreground">{title}</h1>
 
+
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
           <Button
             variant="outline"
             onClick={() => setSearchOpen(true)}
-            className="hidden h-9 w-56 justify-start gap-2 text-muted-foreground md:flex xl:w-72"
+            className="hidden h-9 w-56 justify-start gap-2 border-border bg-secondary/60 text-muted-foreground transition-colors hover:border-muted-foreground/40 hover:text-foreground md:flex xl:w-72"
           >
             <Search className="h-4 w-4" aria-hidden />
             <span className="text-body">Search tasks and goals</span>
-            <kbd className="ml-auto rounded border border-border bg-muted px-1.5 py-0.5 text-caption font-medium">
+            <kbd className="ml-auto rounded border border-border bg-background px-1.5 py-0.5 text-caption font-medium text-muted-foreground">
               Ctrl K
             </kbd>
           </Button>

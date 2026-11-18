@@ -42,7 +42,7 @@ export default function GoalsListPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="My Goals" description="Manage your long-term goals and track progress." />
-        <div className="rounded-lg border border-destructive/50 bg-destructive/50 p-6 text-destructive">
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
           <p className="font-medium">Unable to load goals.</p>
           <p className="text-sm">{goals.error}</p>
           <Button onClick={() => notifyDataChanged()} size="sm">Retry</Button>
@@ -67,7 +67,7 @@ export default function GoalsListPage() {
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <h2 className="text-display text-foreground">My Goals</h2>
+            <h2 className="font-display text-[1.55rem] font-normal uppercase leading-[1.1] tracking-[0.03em] text-foreground">My Goals</h2>
             <p className="mt-1 text-body text-muted-foreground">
               Organize your ambitions, set milestones, and track progress toward what matters.
             </p>
@@ -81,7 +81,7 @@ export default function GoalsListPage() {
 
         <Card className="overflow-hidden">
           <CardHeader className="pb-4">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="flex items-center gap-2">
                 <Search className="h-4 w-4 text-muted-foreground" />
                 <Input
@@ -96,7 +96,7 @@ export default function GoalsListPage() {
                 <select
                   value={filterCategory}
                   onChange={(e) => setFilterCategory(e.target.value as 'all' | string)}
-                  className="h-9 rounded-md border border-input bg-background px-3 text-body text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="h-10 rounded-md border border-border bg-muted/50 px-3 text-body text-foreground transition-colors hover:border-muted-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="all">All categories</option>
                   {GOAL_CATEGORIES.map((c) => (
@@ -109,7 +109,7 @@ export default function GoalsListPage() {
                 <select
                   value={filterStatus}
                   onChange={(e) => setFilterStatus(e.target.value as 'all' | string)}
-                  className="h-9 rounded-md border border-input bg-background px-3 text-body text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="h-10 rounded-md border border-border bg-muted/50 px-3 text-body text-foreground transition-colors hover:border-muted-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <option value="all">All statuses</option>
                   {GOAL_STATUSES.map((s) => (
