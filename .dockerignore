@@ -1,0 +1,41 @@
+# Dependencies and build output — regenerated inside the image.
+# The **/ prefix matters: the app builds to frontend/.next, not ./.next.
+**/node_modules
+**/.next
+**/*.tsbuildinfo
+**/next-env.d.ts
+
+# Environment files — never send secrets to the Docker daemon.
+.env
+**/.env*
+!.env.example
+
+# Git metadata
+.git
+.gitignore
+
+# IDE / OS configuration
+.vscode/
+.idea/
+.DS_Store
+
+# Docker documentation directory (not needed to build the image)
+docker/
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Documentation and platform config not required for the build
+*.md
+netlify.toml
+
+# ---------------------------------------------------------------------------
+# NEVER EXCLUDE:
+#   package.json, package-lock.json  — required by npm ci / npm run
+#   frontend/**                      — the Next.js app (incl. next.config.js,
+#                                      tsconfig.json, tailwind/postcss configs)
+#   backend/**                       — experimental.externalDir compiles this
+#                                      into the frontend bundle at build time
+# ---------------------------------------------------------------------------
