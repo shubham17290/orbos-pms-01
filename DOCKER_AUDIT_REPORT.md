@@ -40,7 +40,7 @@ C:\01 Orb OS 01\Orb-OS-01/
 - **Single Next.js application** — no separate backend server process. The `backend/` directory holds the data layer, Supabase assets, and service functions that the frontend imports via the `@backend/*` path alias (resolves to `../backend/*`).
 - **App Router enabled** — using Next.js 13+ `app/` directory with `layout.tsx`, `page.tsx`, and route-specific files.
 - **`externalDir: true`** experimental flag in `next.config.js` — the production build outputs to `.next/standalone`, which is favorable for Docker deployment (smaller footprint, native Node.js server).
-- **No separate backend** — authentication, data storage, and business logic all reside in Supabase; the `backend/store.ts` uses `localStorage` as a client-side fallback when `typeof window !== 'undefined'`.
+- **No separate backend** — authentication, data storage, and business logic all reside in Supabase. The services in `backend/services/` query Supabase directly through `getSupabase()`. (Correction, 2026-11-22: an earlier version of this report claimed a `backend/store.ts` localStorage fallback existed; it did at audit time, but the mock store has since been deleted and all services are Supabase-backed.)
 
 ---
 
@@ -74,7 +74,8 @@ C:\01 Orb OS 01\Orb-OS-01/
     "build": "cd frontend && next build",
     "start": "cd frontend && next start",
     "lint": "cd frontend && next lint",
-    "typecheck": "tsc --noEmit -p frontend/tsconfig.json"
+    "typecheck": "tsc --noEmit -p frontend/tsconfig.json",
+    "test": "vitest run"
   }
 }
 ```
@@ -89,10 +90,16 @@ The Supabase client is initialized in `backend/lib/supabase.ts`:
 ```ts
 export function getSupabase(): SupabaseClient {
   if (!client) {
-    client = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL as string,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string,
-    );
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!url || !anonKey) {
+      throw new ApiError(
+        'configuration_error',
+        'Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and ' +
+          'NEXT_PUBLIC_SUPABASE_ANON_KEY, then restart the app.',
+      );
+    }
+    client = createClient(url, anonKey);
   }
   return client;
 }
@@ -103,14 +110,14 @@ export function getSupabase(): SupabaseClient {
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — the anonymous/public API key
 
 ### Configuration
-- The Supabase client is server-side initialized per-request (via `getSupabase()`).
-- Row Level Security (RLS) is enabled on all tables (`goals`, `goal_milestones`, `tasks`).
-- Policies target `anon` and `authenticated` roles, allowing full CRUD for anyone who can reach the app.
-- The migration `20261109131232_create_goals_tasks_schema.sql` creates tables: `goals`, `goal_milestones`, `tasks` with indexes and CHECK constraints.
+- The Supabase client is a browser-side singleton (via `getSupabase()`), created once per page load.
+- Row Level Security (RLS) is enabled on all tables.
+- Policies allow only the `authenticated` role, scoped per user (`auth.uid() = user_id`); anonymous users can read and write nothing. (Correction, 2026-11-22: the original wide-open `anon` policies were replaced by migration `20261122120000_add_user_scoping.sql`.)
+- Migrations create tables: `goals`, `goal_milestones`, `tasks`, `profiles`, `habits`, `habit_entries`, `routines`, `routine_activities`, `activity_logs`, with indexes and CHECK constraints.
 
 ### Server-side vs Client-side
-- The `getSupabase()` function is called from the backend services (which run on the server in a Next.js server component or edge context).
-- The `@backend/services/*` imports from the frontend use these server-side services.
+- The `getSupabase()` function is called from the backend services, which run in the browser: the frontend's client components import `@backend/services/*` directly, and those services query Supabase with the signed-in user's session.
+- There are no server components or edge functions in the data path.
 
 ---
 
@@ -251,7 +258,7 @@ If local Supabase development is desired, a `docker-compose.yml` could reference
 | **Tailwind CSS JIT mode** | Low | Configuration is compatible; ensure `content` paths cover all dynamic imports used in the app. |
 | **No build optimization for Docker** | Medium | The recommended multi-stage build addresses this; without it, images can be very large. |
 | **Missing `output: 'standalone'` in next config** | Low | Already configured via `externalDir: true` — produces the standalone output needed for the runner stage. |
-| **Supabase RLS policies are very permissive** | Medium | Policies allow `anon` full CRD on all tables. Ensure this is intentional and appropriate for the use case. |
+| **Supabase RLS policies are very permissive** | Medium | ~~Policies allow `anon` full CRD on all tables.~~ Resolved 2026-11-22: policies now allow only the `authenticated` role, scoped per user (`auth.uid() = user_id`); `anon` has no grants. |
 
 ---
 

@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Header } from '@/components/layout/header';
 import { SidebarContent } from '@/components/layout/sidebar';
+import { getCurrentUser } from '@backend/services/auth.service';
 import { cn } from '@/lib/utils';
 
 const SIDEBAR_STORAGE_KEY = 'pms-sidebar-collapsed';
@@ -12,13 +13,36 @@ const AUTH_PREFIXES = ['/login', '/register', '/forgot-password'];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
   const isAuthRoute = AUTH_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 
   useEffect(() => {
     setCollapsed(window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true');
   }, []);
+
+  /* Protected routes require a signed-in user; everyone else goes to /login. */
+  useEffect(() => {
+    if (isAuthRoute) {
+      setAuthChecked(true);
+      return;
+    }
+    let active = true;
+    getCurrentUser()
+      .then((user) => {
+        if (!active) return;
+        if (!user) router.replace('/login');
+        else setAuthChecked(true);
+      })
+      .catch(() => {
+        if (active) router.replace('/login');
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthRoute, pathname, router]);
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -30,6 +54,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   /* Auth pages are a standalone cinematic canvas — no shell, no chrome */
   if (isAuthRoute) {
     return <div className="min-h-screen bg-background">{children}</div>;
+  }
+
+  if (!authChecked) {
+    return <div className="min-h-screen bg-background" />;
   }
 
   return (

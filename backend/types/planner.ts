@@ -134,10 +134,3 @@ export interface User {
   createdAt: string;
   updatedAt: string;
 }
-
-export interface Session {
-  id: string;
-  userId: string;
-  token: string;
-  expiresAt: string;
-}

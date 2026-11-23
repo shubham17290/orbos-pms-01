@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Mail, Lock } from 'lucide-react';
 import { toast } from 'sonner';
+import { requestPasswordReset } from '@backend/services/auth.service';
 import { AuthShell } from '@/components/layout/auth-shell';
 
 export default function ForgotPasswordPage() {
@@ -17,10 +18,15 @@ export default function ForgotPasswordPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 1000));
-    setLoading(false);
-    setSent(true);
-    toast.success('If an account exists, a reset link has been sent.');
+    try {
+      await requestPasswordReset(email);
+      setSent(true);
+      toast.success('If an account exists, a reset link has been sent.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not send the reset link');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

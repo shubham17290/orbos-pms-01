@@ -1,5 +1,18 @@
+import { requireUserId } from '../lib/current-user';
+import { NotFoundError } from '../lib/errors';
+import { getSupabase } from '../lib/supabase';
+import {
+  habitEntrySchema,
+  habitInputSchema,
+  habitPatchSchema,
+  parseInput,
+  uuidSchema,
+} from '../lib/validation';
 import type { Habit, HabitEntry } from '../types/planner';
-import { store } from './store';
+import { logActivityBestEffort } from './activity.service';
+import { mapHabit, mapHabitEntry, type HabitEntryRow, type HabitRow } from './mappers';
+import { toApiError, unwrap } from './result';
+import { calculateStreak } from './streaks';
 
 export interface HabitInput {
   name: string;
@@ -11,78 +24,184 @@ export interface HabitInput {
   reminderPreference: boolean;
 }
 
+async function fetchHabitRow(id: string, userId: string): Promise<HabitRow | null> {
+  const { data, error } = await getSupabase()
+    .from('habits')
+    .select('*')
+    .eq('id', id)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw toApiError(error);
+  return (data as HabitRow | null) ?? null;
+}
+
+async function requireHabitRow(id: string, userId: string): Promise<HabitRow> {
+  const row = await fetchHabitRow(id, userId);
+  if (!row) throw new NotFoundError('Habit', id);
+  return row;
+}
+
+function uniqueSortedDays(days: number[]): number[] {
+  return Array.from(new Set(days)).sort((a, b) => a - b);
+}
+
 export async function fetchHabits(): Promise<Habit[]> {
-  return store.getHabits();
+  const userId = await requireUserId();
+  const rows = unwrap(
+    await getSupabase()
+      .from('habits')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false }),
+  ) as HabitRow[];
+  return rows.map(mapHabit);
 }
 
 export async function fetchAllHabits(): Promise<Habit[]> {
-  return store.getAllHabits();
+  return fetchHabits();
 }
 
 export async function fetchHabit(id: string): Promise<Habit | null> {
-  return store.getHabit(id);
+  const habitId = parseInput(uuidSchema, id, 'Habit id');
+  const userId = await requireUserId();
+  const row = await fetchHabitRow(habitId, userId);
+  return row ? mapHabit(row) : null;
 }
 
 export async function createHabit(input: HabitInput): Promise<Habit> {
-  return store.createHabit({ ...input, active: true });
+  const values = parseInput(habitInputSchema, input, 'Habit');
+  const userId = await requireUserId();
+  const row = unwrap(
+    await getSupabase()
+      .from('habits')
+      .insert({
+        user_id: userId,
+        name: values.name,
+        description: values.description,
+        category: values.category,
+        frequency: values.frequency,
+        target_days: uniqueSortedDays(values.targetDays),
+        start_date: values.startDate,
+        reminder_preference: values.reminderPreference,
+        active: true,
+      })
+      .select('*')
+      .single(),
+  ) as HabitRow;
+  return mapHabit(row);
 }
 
-export async function updateHabit(id: string, patch: Partial<HabitInput> & { active?: boolean }): Promise<void> {
-  store.updateHabit(id, patch);
+export async function updateHabit(
+  id: string,
+  patch: Partial<HabitInput> & { active?: boolean },
+): Promise<void> {
+  const habitId = parseInput(uuidSchema, id, 'Habit id');
+  const values = parseInput(habitPatchSchema, patch, 'Habit');
+  const userId = await requireUserId();
+  await requireHabitRow(habitId, userId);
+  const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (values.name !== undefined) update.name = values.name;
+  if (values.description !== undefined) update.description = values.description;
+  if (values.category !== undefined) update.category = values.category;
+  if (values.frequency !== undefined) update.frequency = values.frequency;
+  if (values.targetDays !== undefined) update.target_days = uniqueSortedDays(values.targetDays);
+  if (values.startDate !== undefined) update.start_date = values.startDate;
+  if (values.reminderPreference !== undefined) update.reminder_preference = values.reminderPreference;
+  if (values.active !== undefined) update.active = values.active;
+  if (Object.keys(update).length > 1) {
+    const { error } = await getSupabase()
+      .from('habits')
+      .update(update)
+      .eq('id', habitId)
+      .eq('user_id', userId);
+    if (error) throw toApiError(error);
+  }
 }
 
 export async function deleteHabit(id: string): Promise<void> {
-  store.deleteHabit(id);
+  const habitId = parseInput(uuidSchema, id, 'Habit id');
+  const userId = await requireUserId();
+  await requireHabitRow(habitId, userId);
+  const { error } = await getSupabase()
+    .from('habits')
+    .delete()
+    .eq('id', habitId)
+    .eq('user_id', userId);
+  if (error) throw toApiError(error);
 }
 
 export async function fetchHabitEntries(habitId: string): Promise<HabitEntry[]> {
-  return store.getHabitEntriesForHabit(habitId);
+  const id = parseInput(uuidSchema, habitId, 'Habit id');
+  const userId = await requireUserId();
+  await requireHabitRow(id, userId);
+  const rows = unwrap(
+    await getSupabase()
+      .from('habit_entries')
+      .select('*')
+      .eq('habit_id', id)
+      .eq('user_id', userId)
+      .order('date', { ascending: true }),
+  ) as HabitEntryRow[];
+  return rows.map(mapHabitEntry);
 }
 
-export async function toggleHabitEntry(habitId: string, date: string, completed: boolean): Promise<HabitEntry> {
-  return store.setHabitEntry(habitId, date, completed);
+export async function toggleHabitEntry(
+  habitId: string,
+  date: string,
+  completed: boolean,
+): Promise<HabitEntry> {
+  const values = parseInput(habitEntrySchema, { habitId, date, completed }, 'Habit entry');
+  const userId = await requireUserId();
+  const habit = await requireHabitRow(values.habitId, userId);
+  const row = unwrap(
+    await getSupabase()
+      .from('habit_entries')
+      .upsert(
+        {
+          user_id: userId,
+          habit_id: values.habitId,
+          date: values.date,
+          completed: values.completed,
+        },
+        { onConflict: 'habit_id,date' },
+      )
+      .select('*')
+      .single(),
+  ) as HabitEntryRow;
+  if (values.completed) {
+    await logActivityBestEffort({
+      type: 'habit_completed',
+      entityType: 'habit',
+      entityId: values.habitId,
+      title: `Completed habit "${habit.name}" for ${values.date}`,
+      description: 'Habit checked off',
+    });
+  }
+  return mapHabitEntry(row);
 }
 
 export async function getHabitEntry(habitId: string, date: string): Promise<HabitEntry | null> {
-  return store.getHabitEntry(habitId, date);
+  const values = parseInput(habitEntrySchema, { habitId, date, completed: false }, 'Habit entry');
+  const userId = await requireUserId();
+  const { data, error } = await getSupabase()
+    .from('habit_entries')
+    .select('*')
+    .eq('habit_id', values.habitId)
+    .eq('date', values.date)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw toApiError(error);
+  return data ? mapHabitEntry(data as HabitEntryRow) : null;
 }
 
-export async function computeStreak(habit: Habit, entries: HabitEntry[]): Promise<{ current: number; longest: number }> {
-  const today = new Date().toISOString().slice(0, 10);
-  const completedDates = entries.filter((e) => e.completed).map((e) => e.date).sort();
-
-  let current = 0;
-  let cursor = new Date(today);
-  while (true) {
-    const key = cursor.toISOString().slice(0, 10);
-    if (completedDates.includes(key)) {
-      current += 1;
-      cursor = new Date(cursor.getTime() - 24 * 60 * 60 * 1000);
-    } else {
-      break;
-    }
-  }
-
-  let longest = 0;
-  let run = 0;
-  let prevDate: string | null = null;
-  for (const date of completedDates) {
-    if (prevDate) {
-      const prev = new Date(prevDate);
-      const curr = new Date(date);
-      const diffDays = (curr.getTime() - prev.getTime()) / (24 * 60 * 60 * 1000);
-      if (diffDays === 1) {
-        run += 1;
-      } else {
-        longest = Math.max(longest, run);
-        run = 1;
-      }
-    } else {
-      run = 1;
-    }
-    prevDate = date;
-  }
-  longest = Math.max(longest, run);
-
-  return { current, longest };
+/**
+ * Frequency-aware streaks (see ./streaks.ts). Kept async to preserve the
+ * existing call signature; `today` is an optional override for tests.
+ */
+export async function computeStreak(
+  habit: Habit,
+  entries: HabitEntry[],
+  today?: string,
+): Promise<{ current: number; longest: number }> {
+  return calculateStreak(habit, entries, today);
 }

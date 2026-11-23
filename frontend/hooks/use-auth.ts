@@ -2,13 +2,12 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { User } from '@backend/types/planner';
+import { getSupabase } from '@backend/lib/supabase';
 import {
   signUp,
   signIn,
   getCurrentUser,
   signOut,
-  getToken,
-  setToken,
 } from '@backend/services/auth.service';
 
 interface AuthState {
@@ -26,28 +25,37 @@ export function useAuth() {
 
   useEffect(() => {
     let active = true;
-    (async () => {
-      const token = getToken();
-      if (!token) {
-        if (active) setState({ user: null, loading: false, isAuthenticated: false });
-        return;
-      }
+    const refresh = async () => {
       try {
         const user = await getCurrentUser();
         if (active) setState({ user, loading: false, isAuthenticated: !!user });
       } catch {
         if (active) setState({ user: null, loading: false, isAuthenticated: false });
       }
-    })();
+    };
+    refresh();
+    let subscription: { unsubscribe: () => void } | null = null;
+    try {
+      const { data } = getSupabase().auth.onAuthStateChange((_event, session) => {
+        if (!session) {
+          if (active) setState({ user: null, loading: false, isAuthenticated: false });
+        } else {
+          refresh();
+        }
+      });
+      subscription = data.subscription;
+    } catch {
+      // Supabase is not configured; refresh() already reported signed-out state.
+    }
     return () => {
       active = false;
+      subscription?.unsubscribe();
     };
   }, []);
 
   const login = useCallback(
     async (email: string, password: string) => {
-      const { user, token } = await signIn({ email, password });
-      setToken(token);
+      const { user } = await signIn({ email, password });
       setState({ user, loading: false, isAuthenticated: true });
       return user;
     },
@@ -56,8 +64,7 @@ export function useAuth() {
 
   const register = useCallback(
     async (name: string, email: string, password: string) => {
-      const { user, token } = await signUp({ name, email, password });
-      setToken(token);
+      const { user } = await signUp({ name, email, password });
       setState({ user, loading: false, isAuthenticated: true });
       return user;
     },
