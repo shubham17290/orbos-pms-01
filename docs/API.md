@@ -1,0 +1,255 @@
+# Orb OS API reference
+
+The app has no separate backend server. Its API is the TypeScript service
+layer in `backend/services/`, imported by the frontend through the
+`@backend/*` path alias. Every service function talks directly to Supabase
+(Postgres + Auth) through the shared client in `backend/lib/supabase.ts`.
+
+## Contents
+
+- [Setup](#setup)
+- [Auth & per-user data](#auth--per-user-data)
+- [Errors](#errors)
+- [Validation](#validation)
+- [Services](#services)
+  - [Auth](#auth-service)
+  - [Tasks](#tasks-service)
+  - [Goals & milestones](#goals--milestones-service)
+  - [Habits](#habits-service)
+  - [Routines](#routines-service)
+  - [Activity log](#activity-log-service)
+- [Behaviour notes](#behaviour-notes)
+- [Testing](#testing)
+- [Known limitations](#known-limitations)
+
+## Setup
+
+### Environment variables
+
+| Variable | Purpose |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anonymous/public API key |
+
+Set them in `.env.local` (never committed) for local development, and as
+build arguments / runtime environment for Docker, Vercel, or Netlify. Note
+that `NEXT_PUBLIC_*` values are inlined into the JavaScript bundle at build
+time, so they must be present when `next build` runs. Calling any service
+without them throws an `ApiError` with code `configuration_error`.
+
+### Migrations
+
+Apply the schema from `backend/` with the Supabase CLI:
+
+```bash
+cd backend
+supabase db push
+```
+
+Migrations, in order:
+
+| Migration | Contents |
+|---|---|
+| `20261109131232_create_goals_tasks_schema.sql` | `goals`, `goal_milestones`, `tasks` |
+| `20261122120000_add_user_scoping.sql` | `user_id` on the above + per-user RLS |
+| `20261122120001_create_habits_routines_activity_profiles.sql` | `profiles`, `habits`, `habit_entries`, `routines`, `routine_activities`, `activity_logs` |
+
+## Auth & per-user data
+
+- Sign-in is Supabase Auth (email + password). The session is managed by
+  `supabase-js` itself; the app never handles tokens or passwords directly.
+- Every domain row carries `user_id` (or `id` for `profiles`) referencing
+  `auth.users`. Row level security restricts each row to its owner, and only
+  the `authenticated` role has any grants. Anonymous users can read and write
+  nothing. The original wide-open `anon` policies were removed by migration
+  `20261122120000`.
+- Every service call resolves the signed-in user first and scopes its queries
+  to that user. With no session, services throw `UnauthenticatedError`
+  (code `unauthenticated`).
+- The frontend redirects signed-out visitors to `/login` (see
+  `frontend/components/layout/app-shell.tsx`).
+- A `profiles` row is created automatically on first sign-in from the auth
+  record (name from the sign-up form, email from the auth user).
+
+## Errors
+
+All services throw typed errors from `backend/lib/errors.ts` (re-exported by
+`backend/services/result.ts`). `error.code` is stable; `error.message` is
+safe to show to the user.
+
+| Class | Code | Meaning |
+|---|---|---|
+| `UnauthenticatedError` | `unauthenticated` | No signed-in user |
+| `NotFoundError` | `not_found` | The id does not exist (or belongs to another user) |
+| `ValidationError` | `validation_error` | Input failed Zod validation; `issues` lists per-field messages |
+| `ApiError` | `configuration_error` | Missing Supabase env vars |
+| `ApiError` | `database_error` | Supabase returned an error (message included) |
+| `ApiError` | `email_confirmation_required` | Sign-up succeeded but the project requires email confirmation before sign-in |
+| `ApiError` | `invalid_credentials` | Wrong email or password |
+| `ApiError` | `unknown_error` | Anything else |
+
+## Validation
+
+Inputs are validated with Zod (`backend/lib/validation.ts`) before any
+database call. Limits mirror the database CHECK constraints and the frontend
+form schemas.
+
+- Ids must be UUIDs; foreign keys (`goalId`, `taskId`, `parentTaskId`,
+  `habitId`, `routineId`) must reference an existing row owned by the caller,
+  otherwise `NotFoundError`.
+- Dates are `YYYY-MM-DD` and must be real calendar dates (`2026-02-30` is
+  rejected). Times are 24-hour `HH:MM`.
+- Titles/names: 1–200 characters. Descriptions: up to 2000 characters.
+  Categories: 1–50 characters.
+- Goal `targetDate` must not be before `startDate`; progress is an integer
+  0–100; routine activity durations are 0–1440 minutes; habit `targetDays`
+  are weekday indices 0–6 (0 = Sunday).
+- A task cannot be its own parent, and a parent that would create a circular
+  subtask chain is rejected.
+
+## Services
+
+All functions are `async`. Functions returning `void` still throw on missing
+ids — a successful return means the change was applied.
+
+### Auth service
+
+`backend/services/auth.service.ts`
+
+| Function | Description |
+|---|---|
+| `signUp({ name, email, password })` | Creates the auth user and profile. Returns `{ user, token }` (the session access token). Throws `email_confirmation_required` when the project requires email confirmation. |
+| `signIn({ email, password })` | Signs in with password. Returns `{ user, token }`. Wrong credentials throw `invalid_credentials`. |
+| `getCurrentUser()` | Returns the signed-in user's profile, or `null`. Creates the profile row if it is missing. |
+| `updateCurrentUser(patch)` | Updates the signed-in user's profile (`name`, `bio`, `avatarUrl`, `theme`, `dateFormat`, `timeFormat`, `weekStartsOn`). Returns the updated profile. Email cannot be changed here. |
+| `requestPasswordReset(email)` | Sends a Supabase password-reset email. |
+| `signOut()` | Signs out the current session. |
+
+### Tasks service
+
+`backend/services/tasks.service.ts`
+
+| Function | Description |
+|---|---|
+| `fetchTasks()` | All of the caller's tasks, newest first. |
+| `fetchTask(id)` | One task, or `null`. |
+| `createTask(input)` | Creates a task. `goalId`/`parentTaskId` must exist. A task created with status `completed` gets `completedAt` set and logs a `task_completed` activity. |
+| `updateTask(id, patch)` | Partial update. Moving to `completed` stamps `completedAt` and logs the completion; moving away clears it. Throws `NotFoundError` for a missing id. |
+| `deleteTask(id)` | Deletes the task and its subtasks (foreign-key cascade). Throws `NotFoundError` for a missing id. |
+
+### Goals & milestones service
+
+`backend/services/goals.service.ts`
+
+| Function | Description |
+|---|---|
+| `fetchGoals()` | All goals with their milestones, newest first. |
+| `fetchGoal(id)` | One goal with milestones, or `null`. |
+| `createGoal(input)` | Creates a goal at progress 0 and logs `goal_created`. |
+| `updateGoal(id, patch)` | Partial update, including manual `progress`. Setting progress to 100 completes an active goal; dropping below 100 reopens a completed goal (unless a status is given explicitly). Archived goals are never moved by progress. |
+| `deleteGoal(id)` | Deletes the goal and its milestones. The goal's tasks are kept and unlinked (`goal_id` set to null). |
+| `createMilestone({ goalId, title, dueDate })` | Adds a milestone (next `position`). Throws `NotFoundError` when the goal is missing, then recalculates goal progress. |
+| `updateMilestone(id, patch)` | Updates title, due date, or completion. A completion change recalculates goal progress. |
+| `deleteMilestone(id)` | Deletes the milestone and recalculates goal progress. |
+
+Goal progress is derived from milestones whenever a goal has any: the
+percentage of completed milestones. Goals without milestones keep their
+manually set progress. See [Behaviour notes](#behaviour-notes).
+
+### Habits service
+
+`backend/services/habits.service.ts`
+
+| Function | Description |
+|---|---|
+| `fetchHabits()` / `fetchAllHabits()` | All of the caller's habits, newest first. |
+| `fetchHabit(id)` | One habit, or `null`. |
+| `createHabit(input)` | Creates an active habit. `targetDays` are deduplicated and sorted. |
+| `updateHabit(id, patch)` | Partial update, including `active`. |
+| `deleteHabit(id)` | Deletes the habit and its entries. |
+| `fetchHabitEntries(habitId)` | All entries for a habit, oldest first. Throws `NotFoundError` for a missing habit. |
+| `toggleHabitEntry(habitId, date, completed)` | Upserts the entry for a date (one entry per habit per day) and returns it. Checking a habit off logs a `habit_completed` activity. |
+| `getHabitEntry(habitId, date)` | One entry, or `null`. |
+| `computeStreak(habit, entries, today?)` | Frequency-aware `{ current, longest }` streaks (see below). `today` is an optional `YYYY-MM-DD` override, mainly for tests. |
+
+### Routines service
+
+`backend/services/routines.service.ts`
+
+| Function | Description |
+|---|---|
+| `fetchRoutines()` | All routines with activities, newest first. |
+| `fetchRoutine(id)` | One routine with activities, or `null`. |
+| `createRoutine(input)` | Creates a routine and its activities (ordered as given). |
+| `updateRoutine(id, patch)` | Partial update. If `activities` is supplied it **replaces** the routine's whole activity set, ordered as given; omit it to leave activities untouched. |
+| `deleteRoutine(id)` | Deletes the routine and its activities. |
+| `addRoutineActivity({ routineId, title, durationMinutes })` | Appends an activity at the next position. |
+| `updateRoutineActivity(id, patch)` | Updates title, duration, or order of one activity. |
+| `deleteRoutineActivity(id)` | Deletes one activity. |
+| `reorderRoutineActivities(routineId, orderedIds)` | Reorders activities. `orderedIds` must list every activity exactly once. |
+| `logRoutineCompletion(routineId)` | Logs a `routine_completed` activity. |
+
+### Activity log service
+
+`backend/services/activity.service.ts`
+
+| Function | Description |
+|---|---|
+| `fetchActivities()` | The caller's activity log, newest first. |
+| `addActivityLog(input)` | Adds an entry (`type`, `entityType`, `entityId`, `title`, `description`). |
+
+Services also log side effects internally (`goal_created`, `goal_completed`,
+`task_completed`, `habit_completed`, `routine_completed`) on a best-effort
+basis: a failed log entry never fails the operation that triggered it.
+
+## Behaviour notes
+
+- **Goal progress.** Milestone create/toggle/delete recalculates progress
+  from the completion ratio. Status moves only between `active` and
+  `completed` on progress; `archived` goals keep their status (progress still
+  updates). Completing a goal this way logs `goal_completed`.
+- **Streaks.** Daily habits expect every day from `startDate`. Weekly habits
+  expect only their `targetDays`. Entries before `startDate` never count.
+  The current streak tolerates today being uncompleted so far. The pure
+  calculation lives in `backend/services/streaks.ts` (`calculateStreak`).
+- **Deleting a goal never deletes tasks.** Tasks are kept with `goal_id`
+  cleared, matching the foreign key (`ON DELETE SET NULL`). Deleting a parent
+  task does delete its subtasks (`ON DELETE CASCADE`).
+- **Routine activities.** `updateRoutine` replaces the activity set when
+  `activities` is given. Individual add/update/delete/reorder functions exist
+  for fine-grained edits.
+- **Habit entries.** One entry per habit per day, enforced by a unique
+  constraint; toggling upserts.
+- **Timestamps.** Services set `updated_at` on updates; `created_at` is set
+  by the database.
+
+## Testing
+
+```bash
+npm test        # vitest: validation, mappers, streaks, mocked-Supabase service tests
+```
+
+Tests live in `backend/services/__tests__/`. The service test uses an
+in-memory fake of the Supabase query builder, so no Supabase project or
+network access is needed to run them.
+
+## Known limitations
+
+- **No live end-to-end verification.** The suite above (typecheck, lint,
+  build, unit tests) passes locally, but no run against a real Supabase
+  project was possible while writing this — the project URL and key belong to
+  the owner. After merging, set the env vars, run `supabase db push`, and
+  smoke-test sign-up, task/goal/habit/routine CRUD, and sign-out.
+- **Password reset landing.** `requestPasswordReset` sends Supabase's reset
+  email, which links back to the project's Site URL. There is no dedicated
+  reset-password page yet; adding one (a form calling
+  `supabase.auth.updateUser({ password })`) is a follow-up.
+- **Email changes.** The settings page does not offer email changes
+  (Supabase handles those as a confirmation flow).
+- **Habits page stubs.** `frontend/app/habits/page.tsx` still contains
+  `getHabitEntrySync`/`computeStreakSync` stubs that return empty values, so
+  the monthly grid and streak badges do not reflect entries yet. The service
+  layer (`fetchHabitEntries`, `computeStreak`) is complete; wiring the page
+  to load entries is a follow-up.
+- **No pagination.** List functions return all of the caller's rows. Fine for
+  personal-scale data; add keyset pagination if lists grow into the thousands.

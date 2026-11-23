@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Eye, EyeOff, Mail, Lock } from 'lucide-react';
 import { toast } from 'sonner';
-import { store } from '@backend/services/store';
+import { signIn } from '@backend/services/auth.service';
 import { useRouter } from 'next/navigation';
 import { AuthShell } from '@/components/layout/auth-shell';
 import { cn } from '@/lib/utils';
@@ -23,11 +23,7 @@ export default function LoginPage() {
     e.preventDefault();
     setLoading(true);
     try {
-      const user = store.authenticateUser(email, password);
-      if (!user) {
-        toast.error('Invalid email or password');
-        return;
-      }
+      await signIn({ email, password });
       toast.success('Welcome back');
       router.push('/dashboard');
     } catch (err) {
@@ -104,9 +100,6 @@ export default function LoginPage() {
           </p>
         </CardFooter>
       </Card>
-      <div className="mt-6 text-center text-[10px] uppercase tracking-[0.2em] text-muted-foreground/70">
-        Seeded account — student@example.com · any password works.
-      </div>
     </AuthShell>
   );
 }

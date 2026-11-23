@@ -7,7 +7,8 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Eye, EyeOff, Mail, Lock, User } from 'lucide-react';
 import { toast } from 'sonner';
-import { store } from '@backend/services/store';
+import { signUp } from '@backend/services/auth.service';
+import { ApiError } from '@backend/lib/errors';
 import { useRouter } from 'next/navigation';
 import { AuthShell } from '@/components/layout/auth-shell';
 import { z } from 'zod';
@@ -27,6 +28,7 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [confirmationSent, setConfirmationSent] = useState(false);
   const router = useRouter();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -35,7 +37,7 @@ export default function RegisterPage() {
     try {
       registerSchema.parse(formData);
       setErrors({});
-      const user = store.createUser({
+      await signUp({
         name: formData.name,
         email: formData.email,
         password: formData.password,
@@ -43,6 +45,10 @@ export default function RegisterPage() {
       toast.success('Account created');
       router.push('/dashboard');
     } catch (err: any) {
+      if (err instanceof ApiError && err.code === 'email_confirmation_required') {
+        setConfirmationSent(true);
+        return;
+      }
       if (err.name === 'ZodError') {
         const fieldErrors: Record<string, string> = {};
         err.errors.forEach((e: any) => {
@@ -66,6 +72,17 @@ export default function RegisterPage() {
           <CardDescription>Join your personal management system.</CardDescription>
         </CardHeader>
         <CardContent>
+          {confirmationSent ? (
+            <div className="text-center py-8">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-border bg-secondary text-foreground">
+                <Mail className="h-6 w-6" aria-hidden />
+              </div>
+              <h3 className="text-body font-medium text-foreground">Check your email</h3>
+              <p className="text-caption text-muted-foreground">
+                We sent a confirmation link to {formData.email}. Confirm your account, then sign in.
+              </p>
+            </div>
+          ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <label className="text-caption font-medium text-foreground">Full name</label>
@@ -136,6 +153,7 @@ export default function RegisterPage() {
               {loading ? 'Creating account...' : 'Create account'}
             </Button>
           </form>
+          )}
         </CardContent>
         <CardFooter className="flex flex-col gap-2 text-center">
           <p className="text-caption text-muted-foreground">
@@ -146,9 +164,6 @@ export default function RegisterPage() {
           </p>
         </CardFooter>
       </Card>
-      <div className="mt-6 text-center text-[10px] uppercase tracking-[0.2em] text-muted-foreground/70">
-        Seeded account — student@example.com · any password works.
-      </div>
     </AuthShell>
   );
 }

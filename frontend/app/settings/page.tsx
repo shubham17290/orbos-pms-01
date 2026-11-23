@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useTheme } from 'next-themes';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
-import { store } from '@backend/services/store';
+import { getCurrentUser, updateCurrentUser } from '@backend/services/auth.service';
 import { Sun, Moon, Monitor, User as UserIcon, Mail, Layout } from 'lucide-react';
 import type { User } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
@@ -29,19 +29,24 @@ export default function SettingsPage() {
   }, [version]);
 
   async function loadUser() {
-    const users = store.getUsers();
-    const u = users[0];
-    if (u) {
-      setUser(u);
-      setFormData({ name: u.name, email: u.email, bio: u.bio ?? '' });
+    try {
+      const u = await getCurrentUser();
+      if (u) {
+        setUser(u);
+        setFormData({ name: u.name, email: u.email, bio: u.bio ?? '' });
+      }
+    } catch {
+      toast.error('Could not load your profile');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }
 
   async function saveProfile() {
     if (!user) return;
     try {
-      store.updateUser(user.id, { name: formData.name, email: formData.email, bio: formData.bio });
+      const updated = await updateCurrentUser({ name: formData.name, bio: formData.bio });
+      setUser(updated);
       toast.success('Profile updated');
       notifyDataChanged();
       setEditing(false);
@@ -92,7 +97,8 @@ export default function SettingsPage() {
                   </div>
                   <div className="space-y-2">
                     <label className="text-caption font-medium text-foreground">Email</label>
-                    <Input type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} />
+                    <Input type="email" value={formData.email} disabled />
+                    <p className="text-caption text-muted-foreground">Your email address can&apos;t be changed here yet.</p>
                   </div>
                   <div className="space-y-2">
                     <label className="text-caption font-medium text-foreground">Biography</label>

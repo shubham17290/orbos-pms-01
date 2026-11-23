@@ -1,16 +1,34 @@
-import type { Goal, GoalCategory, GoalStatus, Milestone, Priority, Task, TaskStatus } from '../types/planner';
+import type {
+  ActivityLog,
+  Goal,
+  GoalCategory,
+  GoalStatus,
+  Habit,
+  HabitEntry,
+  HabitFrequency,
+  Milestone,
+  Priority,
+  Routine,
+  RoutineActivity,
+  Task,
+  TaskStatus,
+  User,
+} from '../types/planner';
 
 export interface MilestoneRow {
   id: string;
+  user_id: string;
   goal_id: string;
   title: string;
   completed: boolean;
   due_date: string | null;
   position: number;
+  created_at: string;
 }
 
 export interface GoalRow {
   id: string;
+  user_id: string;
   title: string;
   description: string;
   category: GoalCategory;
@@ -26,6 +44,7 @@ export interface GoalRow {
 
 export interface TaskRow {
   id: string;
+  user_id: string;
   title: string;
   description: string;
   status: TaskStatus;
@@ -36,6 +55,76 @@ export interface TaskRow {
   goal_id: string | null;
   parent_task_id: string | null;
   completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface HabitRow {
+  id: string;
+  user_id: string;
+  name: string;
+  description: string;
+  category: string;
+  frequency: HabitFrequency;
+  target_days: number[];
+  start_date: string;
+  reminder_preference: boolean;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface HabitEntryRow {
+  id: string;
+  user_id: string;
+  habit_id: string;
+  date: string;
+  completed: boolean;
+  created_at: string;
+}
+
+export interface RoutineActivityRow {
+  id: string;
+  user_id: string;
+  routine_id: string;
+  title: string;
+  duration_minutes: number;
+  order: number;
+  created_at: string;
+}
+
+export interface RoutineRow {
+  id: string;
+  user_id: string;
+  name: string;
+  description: string;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+  routine_activities?: RoutineActivityRow[];
+}
+
+export interface ActivityLogRow {
+  id: string;
+  user_id: string;
+  type: ActivityLog['type'];
+  entity_type: ActivityLog['entityType'];
+  entity_id: string;
+  title: string;
+  description: string | null;
+  created_at: string;
+}
+
+export interface ProfileRow {
+  id: string;
+  name: string;
+  email: string;
+  avatar_url: string | null;
+  bio: string | null;
+  theme: User['theme'];
+  date_format: string;
+  time_format: string;
+  week_starts_on: 0 | 1;
   created_at: string;
   updated_at: string;
 }
@@ -81,6 +170,84 @@ export function mapTask(row: TaskRow): Task {
     goalId: row.goal_id,
     parentTaskId: row.parent_task_id,
     completedAt: row.completed_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function mapHabit(row: HabitRow): Habit {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    category: row.category,
+    frequency: row.frequency,
+    targetDays: [...row.target_days].sort((a, b) => a - b),
+    startDate: row.start_date,
+    reminderPreference: row.reminder_preference,
+    active: row.active,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function mapHabitEntry(row: HabitEntryRow): HabitEntry {
+  return {
+    id: row.id,
+    habitId: row.habit_id,
+    date: row.date,
+    completed: row.completed,
+    createdAt: row.created_at,
+  };
+}
+
+export function mapRoutineActivity(row: RoutineActivityRow): RoutineActivity {
+  return {
+    id: row.id,
+    routineId: row.routine_id,
+    title: row.title,
+    durationMinutes: row.duration_minutes,
+    order: row.order,
+  };
+}
+
+export function mapRoutine(row: RoutineRow): Routine {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    activities: (row.routine_activities ?? [])
+      .map(mapRoutineActivity)
+      .sort((a, b) => a.order - b.order),
+    active: row.active,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function mapActivityLog(row: ActivityLogRow): ActivityLog {
+  return {
+    id: row.id,
+    type: row.type,
+    entityType: row.entity_type,
+    entityId: row.entity_id,
+    title: row.title,
+    description: row.description,
+    createdAt: row.created_at,
+  };
+}
+
+export function mapProfile(row: ProfileRow): User {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    avatarUrl: row.avatar_url,
+    bio: row.bio,
+    theme: row.theme,
+    dateFormat: row.date_format,
+    timeFormat: row.time_format,
+    weekStartsOn: row.week_starts_on,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
