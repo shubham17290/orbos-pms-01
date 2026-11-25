@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Eye, EyeOff, Mail, Lock, User } from 'lucide-react';
 import { toast } from 'sonner';
-import { signUp } from '@backend/services/auth.service';
+import { resendConfirmationEmail, signUp } from '@backend/services/auth.service';
 import { ApiError } from '@backend/lib/errors';
 import { useRouter } from 'next/navigation';
 import { AuthShell } from '@/components/layout/auth-shell';
@@ -29,6 +29,7 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirmationSent, setConfirmationSent] = useState(false);
+  const [resending, setResending] = useState(false);
   const router = useRouter();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -63,6 +64,18 @@ export default function RegisterPage() {
     }
   };
 
+  const handleResend = async () => {
+    setResending(true);
+    try {
+      await resendConfirmationEmail(formData.email);
+      toast.success('Confirmation email sent again — check your inbox.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not resend the confirmation email');
+    } finally {
+      setResending(false);
+    }
+  };
+
   return (
     <AuthShell>
       <Card className="w-full border-border">
@@ -81,6 +94,9 @@ export default function RegisterPage() {
               <p className="text-caption text-muted-foreground">
                 We sent a confirmation link to {formData.email}. Confirm your account, then sign in.
               </p>
+              <Button type="button" variant="outline" size="sm" className="mt-4" onClick={handleResend} disabled={resending}>
+                {resending ? 'Sending…' : 'Resend confirmation email'}
+              </Button>
             </div>
           ) : (
           <form onSubmit={handleSubmit} className="space-y-4">

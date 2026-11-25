@@ -1,23 +1,54 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Eye, EyeOff, Mail, Lock } from 'lucide-react';
 import { toast } from 'sonner';
-import { signIn } from '@backend/services/auth.service';
-import { useRouter } from 'next/navigation';
+import { exchangeAuthCode, getCurrentUser, resendConfirmationEmail, signIn } from '@backend/services/auth.service';
+import { ApiError } from '@backend/lib/errors';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { AuthShell } from '@/components/layout/auth-shell';
 import { cn } from '@/lib/utils';
 
-export default function LoginPage() {
+function LoginForm() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [needsConfirmation, setNeedsConfirmation] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
   const router = useRouter();
+  const searchParams = useSearchParams();
+
+  /* Email links land here: confirm the account from `?code=...`, show the
+     confirmation banner for `?confirmed=1`, and send signed-in visitors
+     straight to the dashboard. */
+  useEffect(() => {
+    let active = true;
+    const handleLanding = async () => {
+      const code = searchParams.get('code');
+      if (code) {
+        try {
+          await exchangeAuthCode(code);
+          if (active) setNotice('Email confirmed — you are signed in.');
+        } catch {
+          if (active) toast.error('That confirmation link is invalid or has expired.');
+        }
+      } else if (searchParams.get('confirmed') === '1') {
+        setNotice('Email confirmed — sign in to continue.');
+      }
+      const user = await getCurrentUser().catch(() => null);
+      if (active && user) router.replace('/dashboard');
+    };
+    handleLanding();
+    return () => {
+      active = false;
+    };
+  }, [searchParams, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -27,22 +58,54 @@ export default function LoginPage() {
       toast.success('Welcome back');
       router.push('/dashboard');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Login failed');
+      if (err instanceof ApiError && err.code === 'email_confirmation_required') {
+        setNeedsConfirmation(email);
+        toast.error(err.message);
+      } else {
+        toast.error(err instanceof Error ? err.message : 'Login failed');
+      }
     } finally {
       setLoading(false);
     }
   };
 
+  const handleResend = async () => {
+    if (!needsConfirmation) return;
+    setResending(true);
+    try {
+      await resendConfirmationEmail(needsConfirmation);
+      toast.success('Confirmation email sent — check your inbox.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not resend the confirmation email');
+    } finally {
+      setResending(false);
+    }
+  };
+
   return (
-    <AuthShell>
-      <Card className="w-full border-border">
-        <CardHeader className="space-y-2 text-center">
-          <p className="text-micro">Sign in</p>
-          <CardTitle className="font-display text-[1.55rem] font-normal uppercase tracking-[0.03em]">Welcome back</CardTitle>
-          <CardDescription>Sign in to your personal management system.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
+    <Card className="w-full border-border">
+      <CardHeader className="space-y-2 text-center">
+        <p className="text-micro">Sign in</p>
+        <CardTitle className="font-display text-[1.55rem] font-normal uppercase tracking-[0.03em]">Welcome back</CardTitle>
+        <CardDescription>Sign in to your personal management system.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {notice && (
+          <p className="mb-4 rounded-lg border border-border bg-secondary px-3 py-2 text-center text-caption text-foreground">
+            {notice}
+          </p>
+        )}
+        {needsConfirmation && (
+          <div className="mb-4 space-y-2 rounded-lg border border-border bg-secondary px-3 py-3 text-center">
+            <p className="text-caption text-muted-foreground">
+              This account is not confirmed yet. We sent a confirmation link to {needsConfirmation}.
+            </p>
+            <Button type="button" variant="outline" size="sm" onClick={handleResend} disabled={resending}>
+              {resending ? 'Sending…' : 'Resend confirmation email'}
+            </Button>
+          </div>
+        )}
+        <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-2">
               <label className="text-caption font-medium text-foreground">Email</label>
               <div className="relative">
@@ -100,6 +163,15 @@ export default function LoginPage() {
           </p>
         </CardFooter>
       </Card>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <AuthShell>
+      <Suspense fallback={<p className="py-8 text-center text-caption text-muted-foreground">Loading…</p>}>
+        <LoginForm />
+      </Suspense>
     </AuthShell>
   );
 }
