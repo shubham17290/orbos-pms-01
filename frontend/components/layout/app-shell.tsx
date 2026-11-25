@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
+import { toast } from 'sonner';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Header } from '@/components/layout/header';
 import { SidebarContent } from '@/components/layout/sidebar';
@@ -34,12 +35,29 @@ export function AppShell({ children }: { children: ReactNode }) {
       return;
     }
     let active = true;
+    /* Supabase reports a bad/expired email link by redirecting to the Site
+       URL with `#error=access_denied&error_code=otp_expired` in the hash.
+       A plain `router.replace('/login')` drops the hash, so the failure
+       vanished silently and the user just saw the login form. Carry it to
+       /login as a query param so the login page can explain it and offer a
+       fresh link. */
+    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+    const linkErrorCode = hashParams.get('error_code') ?? hashParams.get('error');
+    const loginTarget = linkErrorCode
+      ? `/login?auth_error=${encodeURIComponent(linkErrorCode)}`
+      : '/login';
     getCurrentUser()
       .then((user) => {
         if (!active) return;
-        if (!user) router.replace('/login');
+        if (!user) router.replace(loginTarget);
         else {
           setAuthChecked(true);
+          if (linkErrorCode) {
+            /* Already signed in and clicked a stale link: nothing to do but
+               say so, and strip the hash so it doesn't linger in the URL. */
+            toast.error('That email link has expired or was already used. Request a fresh one if you need it.');
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          }
           /* Apply the saved preferences once per session: the theme and the
              date/time formats the user chose in Settings. Applied once so a
              theme change made elsewhere is never clobbered by a re-check. */
@@ -51,7 +69,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         }
       })
       .catch(() => {
-        if (active) router.replace('/login');
+        if (active) router.replace(loginTarget);
       });
     return () => {
       active = false;
