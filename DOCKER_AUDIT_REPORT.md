@@ -212,9 +212,16 @@ These must be set at runtime (e.g., via Docker secrets, `docker run -e`, or `doc
 
 1. `NEXT_PUBLIC_SUPABASE_URL` — Supabase project URL
 2. `NEXT_PUBLIC_SUPABASE_ANON_KEY` — Supabase anonymous/public key
-3. (Optional) `NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY` — for server-side operations with elevated privileges
+3. `NEXT_PUBLIC_SITE_URL` — canonical app URL used in auth email links
 
 **Never store actual values in the Docker image** — pass them at container start time.
+`NEXT_PUBLIC_*` values are inlined by `next build`, so they belong in
+`docker build --build-arg`, not only `docker run -e`.
+
+> **Do not add a service-role key to the frontend.** Any `NEXT_PUBLIC_`
+> variable ships to every browser; publishing `service_role` would bypass RLS
+> for anyone who opens DevTools. If a privileged operation is ever needed,
+> run it in a server-only environment with a secret key that is never bundled.
 
 ### Recommended `.dockerignore`
 ```

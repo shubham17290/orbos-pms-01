@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Header } from '@/components/layout/header';
 import { SidebarContent } from '@/components/layout/sidebar';
 import { getAuthUser, getProfileForAuthUser } from '@backend/services/auth.service';
+import { isEmailChangeLink, readEmailLink } from '@/lib/auth-links';
 import { setDatePreferences } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 
@@ -41,8 +42,17 @@ export function AppShell({ children }: { children: ReactNode }) {
        vanished silently and the user just saw the login form. Carry it to
        /login as a query param so the login page can explain it and offer a
        fresh link. */
-    const hashParams = new URLSearchParams(window.location.hash.slice(1));
-    const linkErrorCode = hashParams.get('error_code') ?? hashParams.get('error');
+    const link = readEmailLink(window.location.search, window.location.hash);
+    const linkErrorCode = link.errorCode;
+
+    /* An email-change link opened on another device has no session yet: the
+       Settings page verifies the token itself. Redirecting first would drop
+       the token, so let the page handle this one link. */
+    if (pathname === '/settings' && isEmailChangeLink(link)) {
+      setAuthChecked(true);
+      return;
+    }
+
     const loginTarget = linkErrorCode
       ? `/login?auth_error=${encodeURIComponent(linkErrorCode)}`
       : '/login';

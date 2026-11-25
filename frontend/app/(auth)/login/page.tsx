@@ -18,6 +18,7 @@ import { ApiError } from '@backend/lib/errors';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AuthShell } from '@/components/layout/auth-shell';
 import { useResendCooldown } from '@/hooks/use-resend-cooldown';
+import { readEmailLink, stripAuthParams } from '@/lib/auth-links';
 import { cn } from '@/lib/utils';
 
 function LoginForm() {
@@ -43,36 +44,43 @@ function LoginForm() {
   useEffect(() => {
     let active = true;
     const handleLanding = async () => {
-      const hashParams = new URLSearchParams(window.location.hash.slice(1));
-      const errorCode = hashParams.get('error_code') ?? hashParams.get('error') ?? searchParams.get('auth_error');
-      if (errorCode) {
-        if (active) setLinkError(errorCode);
-        const url = new URL(window.location.href);
-        url.hash = '';
-        url.searchParams.delete('auth_error');
-        window.history.replaceState(null, '', `${url.pathname}${url.search}`);
-      } else {
-        const code = searchParams.get('code');
-        const tokenHash = searchParams.get('token_hash');
-        const linkType = searchParams.get('type');
-        if (tokenHash && linkType) {
+      const link = readEmailLink(searchParams.toString(), window.location.hash);
+      const hadConfirmedMarker = searchParams.get('confirmed') === '1';
+
+      if (link.errorCode) {
+        if (active) setLinkError(link.errorCode);
+      } else if (link.tokenHash) {
+        if (!link.type) {
+          if (active) setLinkError('otp_expired');
+        } else {
           try {
-            await verifyEmailLink(tokenHash, linkType);
+            await verifyEmailLink(link.tokenHash, link.type);
             if (active) setNotice('Email confirmed — you are signed in.');
           } catch {
             if (active) setLinkError('otp_expired');
           }
-        } else if (code) {
-          try {
-            await exchangeAuthCode(code);
-            if (active) setNotice('Email confirmed — you are signed in.');
-          } catch {
-            if (active) setLinkError('otp_expired');
-          }
-        } else if (searchParams.get('confirmed') === '1') {
-          setNotice('Email confirmed — sign in to continue.');
         }
+      } else if (link.code) {
+        try {
+          await exchangeAuthCode(link.code);
+          if (active) setNotice('Email confirmed — you are signed in.');
+        } catch {
+          if (active) setLinkError('otp_expired');
+        }
+      } else if (hadConfirmedMarker) {
+        setNotice('Email confirmed — sign in to continue.');
       }
+
+      /* Remove the single-use token (and any error hash) so a refresh cannot
+         replay it and report a valid link as expired. */
+      if (link.errorCode || link.tokenHash || link.code || hadConfirmedMarker) {
+        window.history.replaceState(
+          null,
+          '',
+          window.location.pathname + stripAuthParams(window.location.search),
+        );
+      }
+
       /* Check the session, not the profile row: a missing profile must not
          make a valid confirmation link look unusable. */
       const user = await getAuthUser().catch(() => null);

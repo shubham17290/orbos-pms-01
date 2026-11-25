@@ -48,6 +48,7 @@ PowerShell:
 docker build `
   --build-arg NEXT_PUBLIC_SUPABASE_URL="" `
   --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY="" `
+  --build-arg NEXT_PUBLIC_SITE_URL="" `
   -t orb-os:latest .
 ```
 
@@ -57,6 +58,7 @@ With real values (do not commit them; prefer a local, untracked env file):
 docker build `
   --build-arg NEXT_PUBLIC_SUPABASE_URL=$env:SUPABASE_URL `
   --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY=$env:SUPABASE_ANON_KEY `
+  --build-arg NEXT_PUBLIC_SITE_URL=$env:SITE_URL `
   -t orb-os:latest .
 ```
 
@@ -66,6 +68,7 @@ Bash:
 docker build \
   --build-arg NEXT_PUBLIC_SUPABASE_URL="" \
   --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY="" \
+  --build-arg NEXT_PUBLIC_SITE_URL="" \
   -t orb-os:latest .
 ```
 
@@ -99,10 +102,11 @@ executes the repository's own start script (`cd frontend && next start`).
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | **build time** (`docker build --build-arg`) | inlined into the JS bundle by `next build` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | **build time** (`docker build --build-arg`) | inlined into the JS bundle by `next build` |
+| `NEXT_PUBLIC_SITE_URL` | **build time** (`docker build --build-arg`) | canonical origin for auth email links (`backend/services/auth.service.ts`); set it in production so links never depend on the browser's current origin |
 
-Both are referenced in `backend/lib/supabase.ts`. A template with empty
-values lives at [`docker/.env.example`](./.env.example) — never commit real
-values. There are no other environment variables in the application.
+A template with empty values lives at [`docker/.env.example`](./.env.example)
+— never commit real values. SMTP credentials are configured in Supabase, not
+in the image; see `scripts/configure-auth-email.mjs`.
 
 ## 7. Why `NEXT_PUBLIC_*` variables must be supplied at build time
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -16,7 +16,7 @@ import {
   changePassword,
   exchangeAuthCode,
   getAuthUser,
-  getCurrentUser,
+  getProfileForAuthUser,
   requestEmailChange,
   updateCurrentUser,
   verifyEmailLink,
@@ -24,6 +24,7 @@ import {
 } from '@backend/services/auth.service';
 import { Sun, Moon, Monitor, Mail, Layout, Lock } from 'lucide-react';
 import type { User } from '@backend/types/planner';
+import { isEmailChangeLink, readEmailLink, stripAuthParams } from '@/lib/auth-links';
 import { cn } from '@/lib/utils';
 import { EmptyState } from '@/components/shared/empty-state';
 import { z } from 'zod';
@@ -44,6 +45,7 @@ function SettingsPageContent() {
   const { theme, setTheme } = useTheme();
   const { version, notifyDataChanged } = useDataRefresh();
   const searchParams = useSearchParams();
+  const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -54,14 +56,19 @@ function SettingsPageContent() {
   const [newEmail, setNewEmail] = useState('');
   const [emailChangeSent, setEmailChangeSent] = useState(false);
   const [emailChanging, setEmailChanging] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [linkChecking, setLinkChecking] = useState(false);
+  const [linkHandled, setLinkHandled] = useState(false);
+  const [linkMessage, setLinkMessage] = useState<string | null>(null);
 
   const loadUser = useCallback(async () => {
     try {
-      const u = await getCurrentUser();
-      if (u) {
-        setUser(u);
-        setFormData({ name: u.name, email: u.email, bio: u.bio ?? '' });
-      }
+      const authUser = await getAuthUser();
+      setPendingEmail(authUser?.newEmail ?? null);
+      if (!authUser) return;
+      const u = await getProfileForAuthUser(authUser);
+      setUser(u);
+      setFormData({ name: u.name, email: u.email, bio: u.bio ?? '' });
     } catch {
       toast.error('Could not load your profile');
     } finally {
@@ -73,36 +80,61 @@ function SettingsPageContent() {
     loadUser();
   }, [version, loadUser]);
 
-  /* An email-change confirmation link lands here (`?email_changed=1`, with
-     a `?code=` to exchange). Confirming it switches the auth email, and
-     loading the user again syncs the profile row to match. */
+  /* An email-change confirmation link lands here (`?token_hash=...&type=
+     email_change` or `?code=...`). The token is verified before anything is
+     shown, and removed from the address bar afterwards so a refresh cannot
+     replay it. Supabase's secure email change asks both the current and the
+     new address to confirm: the first confirmation produces no session on a
+     different device, so "no session" is not treated as a failure. */
   useEffect(() => {
-    const code = searchParams.get('code');
-    const tokenHash = searchParams.get('token_hash');
-    if (searchParams.get('email_changed') !== '1' && !code && !tokenHash) return;
+    const link = readEmailLink(searchParams.toString(), window.location.hash);
+    const hasMarker = searchParams.get('email_changed') === '1';
+    if (!isEmailChangeLink(link) && !hasMarker) return;
+
     let active = true;
+    setLinkChecking(true);
+
     (async () => {
+      let message = 'Email change processed.';
       try {
-        if (tokenHash) {
-          await verifyEmailLink(tokenHash, searchParams.get('type') ?? 'email_change');
-        } else if (code) {
-          await exchangeAuthCode(code);
+        if (link.tokenHash) {
+          await verifyEmailLink(link.tokenHash, link.type ?? 'email_change');
+        } else if (link.code) {
+          await exchangeAuthCode(link.code);
         }
-        if (!active) return;
-        /* The link must have produced a session, but the profile row can lag
-           behind (or be missing); load it best-effort. */
         const authUser = await getAuthUser();
-        if (!authUser) throw new Error('No session from email link');
-        await loadUser();
-        toast.success('Email updated');
+        if (authUser) {
+          setPendingEmail(authUser.newEmail);
+          await loadUser();
+          message = authUser.newEmail
+            ? 'One confirmation received. Open the confirmation link sent to your other email address to finish the change.'
+            : `Email updated to ${authUser.email}.`;
+          toast.success(message);
+        } else {
+          message =
+            'Email change confirmed. If you received a second confirmation email, open it too. Then sign in with your new address.';
+          toast.success('Email change confirmed.');
+        }
       } catch {
-        if (active) toast.error('That email confirmation link is invalid or has expired.');
+        message = 'That email confirmation link is invalid or has expired.';
+        if (active) toast.error(message);
+      } finally {
+        if (!active) return;
+        setLinkMessage(message);
+        setLinkHandled(true);
+        setLinkChecking(false);
+        if (link.tokenHash || link.code || hasMarker) {
+          router.replace(`${window.location.pathname}${stripAuthParams(window.location.search)}`, {
+            scroll: false,
+          });
+        }
       }
     })();
+
     return () => {
       active = false;
     };
-  }, [searchParams, loadUser]);
+  }, [searchParams, loadUser, router]);
 
   async function savePreference(patch: ProfilePatch) {
     if (!user) return;
@@ -171,12 +203,47 @@ function SettingsPageContent() {
     try {
       await requestEmailChange(newEmail.trim());
       setEmailChangeSent(true);
-      toast.success('Confirmation link sent to your new email address.');
+      toast.success('Confirmation links sent — check both your current and new inboxes.');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not change your email');
     } finally {
       setEmailChanging(false);
     }
+  }
+
+  if (linkChecking) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Settings" description="Manage your profile, preferences and account." />
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 p-12 text-center">
+            <Mail className="h-8 w-8 text-primary" aria-hidden />
+            <p className="text-body text-foreground">Confirming your email change…</p>
+            <p className="text-caption text-muted-foreground">This only takes a moment.</p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  /* A confirmation link can be opened on a device that has no session yet
+     (and the first half of a secure email change returns no session even on
+     the same device). Show the outcome instead of the signed-in forms. */
+  if (linkHandled && !user) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Settings" description="Manage your profile, preferences and account." />
+        <Card>
+          <CardContent className="flex flex-col items-center gap-3 p-12 text-center">
+            <Mail className="h-8 w-8 text-primary" aria-hidden />
+            <p className="max-w-md text-body text-foreground">{linkMessage}</p>
+            <Button className="mt-2" onClick={() => router.push('/login')}>
+              Go to sign in
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   if (loading) {
@@ -346,9 +413,16 @@ function SettingsPageContent() {
                   <p className="text-caption text-muted-foreground">Current email: {user?.email}</p>
                 </div>
               </div>
+              {pendingEmail && (
+                <p className="text-caption text-muted-foreground">
+                  A change to {pendingEmail} is waiting for its second confirmation. Check both inboxes
+                  and open the remaining confirmation link to finish the change.
+                </p>
+              )}
               {emailChangeSent ? (
                 <p className="text-caption text-muted-foreground">
-                  We sent a confirmation link to {newEmail}. Confirm it to finish changing your email.
+                  We sent confirmation links to your current and new addresses. Open the links in both
+                  inboxes — Supabase completes the change only after both are confirmed.
                   <Button variant="link" size="sm" className="px-1" onClick={() => setEmailChangeSent(false)}>
                     Use a different email
                   </Button>

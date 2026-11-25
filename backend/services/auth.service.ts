@@ -25,6 +25,12 @@ export interface AuthUser {
   id: string;
   email: string;
   name: string;
+  /**
+   * Set while an email change is waiting for the second confirmation
+   * (Supabase's "secure email change" asks both the current and the new
+   * address to confirm). Null when no change is pending.
+   */
+  newEmail: string | null;
 }
 
 /** Link types Supabase can put in an email-link `type` parameter. */
@@ -217,6 +223,7 @@ export async function getAuthUser(): Promise<AuthUser | null> {
     id: data.user.id,
     email,
     name: displayNameFromAuth(data.user.user_metadata, email),
+    newEmail: data.user.new_email ?? null,
   };
 }
 
@@ -296,14 +303,15 @@ export async function exchangeAuthCode(code: string): Promise<void> {
  * link works when opened on a different device or browser.
  */
 export async function verifyEmailLink(tokenHash: string, type: string): Promise<void> {
-  if (!tokenHash) {
+  const token = tokenHash.trim();
+  if (!token) {
     throw new ApiError('validation_error', 'This link is missing its token. Request a new one and try again.');
   }
   if (!EMAIL_LINK_TYPES.includes(type as EmailLinkType)) {
     throw new ApiError('validation_error', 'This link is not a recognised email link. Request a new one.');
   }
   const { error } = await getSupabase().auth.verifyOtp({
-    token_hash: tokenHash,
+    token_hash: token,
     type: type as EmailLinkType,
   });
   if (error) {
@@ -356,6 +364,9 @@ export async function changePassword(input: ChangePasswordInput): Promise<void> 
  * Starts an email change: Supabase sends a confirmation link to the new
  * address, and the auth email only switches once that link is confirmed
  * (the link lands on Settings, which then syncs the profile row).
+ *
+ * Supabase's secure email change (enabled by default) also sends a link to
+ * the current address; both links must be opened before the address changes.
  */
 export async function requestEmailChange(newEmail: string): Promise<void> {
   const address = parseInput(emailSchema, newEmail, 'Email change');

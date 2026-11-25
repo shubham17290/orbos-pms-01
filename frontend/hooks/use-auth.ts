@@ -65,9 +65,14 @@ export function useAuth() {
       const { data } = getSupabase().auth.onAuthStateChange((_event, session) => {
         if (!session) {
           if (active) setState({ user: null, loading: false, isAuthenticated: false });
-        } else {
-          refresh();
+          return;
         }
+        /* Never await Supabase inside this callback: the client holds its
+           auth lock while notifying subscribers, so a nested auth call can
+           deadlock. Defer the refresh to the next task instead. */
+        setTimeout(() => {
+          if (active) refresh();
+        }, 0);
       });
       subscription = data.subscription;
     } catch {

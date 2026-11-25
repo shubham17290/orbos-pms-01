@@ -278,13 +278,28 @@ describe('signIn', () => {
 describe('getAuthUser', () => {
   it('returns the auth record without touching the profile table', async () => {
     const user = await getAuthUser();
-    expect(user).toEqual({ id: USER_ID, email: 'ada@example.com', name: 'Ada' });
+    expect(user).toEqual({
+      id: USER_ID,
+      email: 'ada@example.com',
+      name: 'Ada',
+      newEmail: null,
+    });
     expect(tables.profiles).toHaveLength(0);
   });
 
   it('returns null when there is no valid session', async () => {
     auth.getUser.mockResolvedValue({ data: { user: null }, error: { message: 'Auth session missing' } });
     expect(await getAuthUser()).toBeNull();
+  });
+
+  it('exposes a pending new email while a secure email change is half-confirmed', async () => {
+    auth.getUser.mockResolvedValue({
+      data: { user: { ...AUTH_USER, new_email: 'new@example.com' } },
+      error: null,
+    });
+    const user = await getAuthUser();
+    expect(user?.email).toBe('ada@example.com');
+    expect(user?.newEmail).toBe('new@example.com');
   });
 });
 
@@ -345,6 +360,16 @@ describe('verifyEmailLink', () => {
   it('verifies a token_hash link with its type', async () => {
     await verifyEmailLink('token-hash', 'recovery');
     expect(auth.verifyOtp).toHaveBeenCalledWith({ token_hash: 'token-hash', type: 'recovery' });
+  });
+
+  it('accepts the email_change type used by secure email change', async () => {
+    await verifyEmailLink('token-hash', 'email_change');
+    expect(auth.verifyOtp).toHaveBeenCalledWith({ token_hash: 'token-hash', type: 'email_change' });
+  });
+
+  it('rejects an empty token before calling Supabase', async () => {
+    await expect(verifyEmailLink('   ', 'signup')).rejects.toThrow(/missing its token/);
+    expect(auth.verifyOtp).not.toHaveBeenCalled();
   });
 
   it('rejects an unknown link type before calling Supabase', async () => {

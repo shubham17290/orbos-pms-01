@@ -15,6 +15,7 @@ import {
   verifyEmailLink,
 } from '@backend/services/auth.service';
 import { AuthShell } from '@/components/layout/auth-shell';
+import { readEmailLink, stripAuthParams } from '@/lib/auth-links';
 import { z } from 'zod';
 
 const resetSchema = z.object({
@@ -42,30 +43,35 @@ function ResetPasswordForm() {
   useEffect(() => {
     let active = true;
     const establishSession = async () => {
+      const link = readEmailLink(searchParams.toString(), window.location.hash);
       try {
         /* Supabase reports a dead link in the hash (implicit flow) or as
            `?error=...`; there is no session to establish in that case. */
-        const hashParams = new URLSearchParams(window.location.hash.slice(1));
-        const linkError = hashParams.get('error_code') ?? hashParams.get('error');
-        if (linkError) {
+        if (link.errorCode) {
           if (active) setStatus('invalid');
-          return;
-        }
-        const tokenHash = searchParams.get('token_hash');
-        const linkType = searchParams.get('type') ?? 'recovery';
-        if (tokenHash) {
-          await verifyEmailLink(tokenHash, linkType);
         } else {
-          const code = searchParams.get('code');
-          if (code) await exchangeAuthCode(code);
+          if (link.tokenHash) {
+            await verifyEmailLink(link.tokenHash, link.type ?? 'recovery');
+          } else if (link.code) {
+            await exchangeAuthCode(link.code);
+          }
+          /* A valid recovery link only needs a session; the profile row is
+             irrelevant here and may not exist yet. */
+          const user = await getAuthUser();
+          if (active) setStatus(user ? 'ready' : 'invalid');
         }
-        /* A valid recovery link only needs a session; the profile row is
-           irrelevant here and may not exist yet. */
-        const user = await getAuthUser();
-        if (!active) return;
-        setStatus(user ? 'ready' : 'invalid');
       } catch {
         if (active) setStatus('invalid');
+      } finally {
+        /* Never leave a single-use token in the address bar: refreshing it
+           would replay a consumed token and look like an expired link. */
+        if (link.tokenHash || link.code || link.errorCode) {
+          window.history.replaceState(
+            null,
+            '',
+            window.location.pathname + stripAuthParams(window.location.search),
+          );
+        }
       }
     };
     establishSession();
