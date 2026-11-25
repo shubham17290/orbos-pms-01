@@ -79,6 +79,7 @@ class FakeQuery {
   }
 
   private execute(): { data: unknown; error: { message: string; code?: string } | null } {
+    if (failDb) return { data: null, error: { message: 'database down' } };
     const rows = this.tables[this.table] ?? [];
     if (this.op === 'upsert') {
       const row: Row = {
@@ -164,9 +165,11 @@ const auth = {
 };
 
 let tables: Record<string, Row[]>;
+let failDb = false;
 
 beforeEach(() => {
   tables = { profiles: [] };
+  failDb = false;
   (globalThis as unknown as { window: unknown }).window = {
     location: { origin: 'https://app.example' },
   };
@@ -203,14 +206,14 @@ afterEach(() => {
 
 describe('signUp', () => {
   it('creates the profile and returns the user without a token', async () => {
-    const result = await signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret1' });
+    const result = await signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret12' });
     expect(result).not.toHaveProperty('token');
     expect(result.user.name).toBe('Ada');
     expect(tables.profiles).toHaveLength(1);
     expect(tables.profiles[0].email).toBe('ada@example.com');
     expect(auth.signUp).toHaveBeenCalledWith({
       email: 'ada@example.com',
-      password: 'secret1',
+      password: 'secret12',
       options: {
         data: { name: 'Ada' },
         emailRedirectTo: 'https://app.example/login?confirmed=1',
@@ -221,7 +224,7 @@ describe('signUp', () => {
   it('throws email_confirmation_required when there is no session yet', async () => {
     auth.signUp.mockResolvedValue({ data: { user: AUTH_USER, session: null }, error: null });
     await expect(
-      signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret1' }),
+      signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret12' }),
     ).rejects.toMatchObject({ code: 'email_confirmation_required' });
     expect(tables.profiles).toHaveLength(0);
   });
@@ -232,7 +235,7 @@ describe('signUp', () => {
       error: { status: 422, message: 'User already registered' },
     });
     await expect(
-      signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret1' }),
+      signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret12' }),
     ).rejects.toMatchObject({ code: 'validation_error' });
   });
 
@@ -242,7 +245,7 @@ describe('signUp', () => {
       error: { status: 429, code: 'over_email_send_rate_limit', message: 'email rate limit exceeded' },
     });
     await expect(
-      signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret1' }),
+      signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret12' }),
     ).rejects.toThrow(/only sends 2 emails per hour/);
   });
 
@@ -252,13 +255,13 @@ describe('signUp', () => {
       error: null,
     });
     await expect(
-      signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret1' }),
+      signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret12' }),
     ).rejects.toMatchObject({ code: 'account_exists' });
   });
 
   it('uses NEXT_PUBLIC_SITE_URL for the confirmation link when configured', async () => {
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://orb.example/');
-    await signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret1' });
+    await signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret12' });
     expect(auth.signUp).toHaveBeenCalledWith(
       expect.objectContaining({
         options: expect.objectContaining({
@@ -271,16 +274,55 @@ describe('signUp', () => {
   it('keeps the account when the profiles table cannot be written', async () => {
     vi.mocked(getSupabase).mockReturnValue(missingProfilesClient());
 
-    const result = await signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret1' });
+    const result = await signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret12' });
 
     expect(result.user).toMatchObject({ id: USER_ID, email: 'ada@example.com', name: 'Ada' });
     expect(result.profileError?.message).toContain('public.profiles');
+  });
+
+  it('rejects an invalid email before calling Supabase', async () => {
+    await expect(
+      signUp({ name: 'Ada', email: 'not-an-email', password: 'secret12' }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    expect(auth.signUp).not.toHaveBeenCalled();
+  });
+
+  it('rejects a missing name before calling Supabase', async () => {
+    await expect(
+      signUp({ name: '', email: 'ada@example.com', password: 'secret12' }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    expect(auth.signUp).not.toHaveBeenCalled();
+  });
+
+  it('rejects a weak password before calling Supabase', async () => {
+    await expect(
+      signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret1' }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    expect(auth.signUp).not.toHaveBeenCalled();
+  });
+
+  it('normalizes the email to lowercase so the same address always matches', async () => {
+    await signUp({ name: 'Ada', email: 'Ada@Example.COM', password: 'secret12' });
+    expect(auth.signUp).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'ada@example.com' }),
+    );
+  });
+
+  it('surfaces a database failure instead of a fake success', async () => {
+    failDb = true;
+    const result = await signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret12' });
+
+    /* The account was already created, so the session survives, but the
+       failure must still be visible rather than reported as a clean success. */
+    expect(result.profileError).toBeInstanceOf(ApiError);
+    expect(result.profileError?.message).toBe('database down');
+    expect(result.user).toMatchObject({ id: USER_ID, email: 'ada@example.com' });
   });
 });
 
 describe('signIn', () => {
   it('returns the user without a token and creates a missing profile', async () => {
-    const result = await signIn({ email: 'ada@example.com', password: 'secret1' });
+    const result = await signIn({ email: 'ada@example.com', password: 'secret12' });
     expect(result).not.toHaveProperty('token');
     expect(result.user.email).toBe('ada@example.com');
     expect(tables.profiles).toHaveLength(1);
@@ -289,7 +331,7 @@ describe('signIn', () => {
   it('keeps a valid session when the profiles table is unavailable', async () => {
     vi.mocked(getSupabase).mockReturnValue(missingProfilesClient());
 
-    const result = await signIn({ email: 'ada@example.com', password: 'secret1' });
+    const result = await signIn({ email: 'ada@example.com', password: 'secret12' });
 
     expect(result.user).toMatchObject({ id: USER_ID, email: 'ada@example.com', name: 'Ada' });
     expect(result.profileError?.message).toContain('public.profiles');
@@ -297,8 +339,8 @@ describe('signIn', () => {
 
   it('creates only one profile when sign-ins race', async () => {
     await Promise.all([
-      signIn({ email: 'ada@example.com', password: 'secret1' }),
-      signIn({ email: 'ada@example.com', password: 'secret1' }),
+      signIn({ email: 'ada@example.com', password: 'secret12' }),
+      signIn({ email: 'ada@example.com', password: 'secret12' }),
     ]);
 
     expect(tables.profiles).toHaveLength(1);
@@ -309,7 +351,7 @@ describe('signIn', () => {
       data: { user: null, session: null },
       error: { status: 400, message: 'Email not confirmed' },
     });
-    await expect(signIn({ email: 'ada@example.com', password: 'secret1' })).rejects.toMatchObject({
+    await expect(signIn({ email: 'ada@example.com', password: 'secret12' })).rejects.toMatchObject({
       code: 'email_confirmation_required',
     });
 
@@ -320,6 +362,31 @@ describe('signIn', () => {
     await expect(signIn({ email: 'ada@example.com', password: 'wrongpass' })).rejects.toMatchObject({
       code: 'invalid_credentials',
     });
+  });
+
+  it('answers an unknown email with the same safe message as a wrong password', async () => {
+    auth.signInWithPassword.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { status: 400, message: 'Invalid login credentials' },
+    });
+    await expect(
+      signIn({ email: 'nobody@example.com', password: 'secret12' }),
+    ).rejects.toThrow('Invalid email or password.');
+  });
+
+  it('explains a rate-limited sign-in plainly instead of passing the raw error through', async () => {
+    auth.signInWithPassword.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { status: 429, message: 'Too many requests' },
+    });
+    await expect(
+      signIn({ email: 'ada@example.com', password: 'secret12' }),
+    ).rejects.toThrow(/Too many attempts/);
+  });
+
+  it('rejects empty credentials before calling Supabase', async () => {
+    await expect(signIn({ email: '', password: '' })).rejects.toBeInstanceOf(ValidationError);
+    expect(auth.signInWithPassword).not.toHaveBeenCalled();
   });
 });
 
@@ -354,6 +421,11 @@ describe('getAuthUser', () => {
 describe('getCurrentUser', () => {
   it('returns null when nobody is signed in', async () => {
     auth.getUser.mockResolvedValue({ data: { user: null }, error: { message: 'Auth session missing' } });
+    expect(await getCurrentUser()).toBeNull();
+  });
+
+  it('returns null when the session has expired', async () => {
+    auth.getUser.mockResolvedValue({ data: { user: null }, error: { message: 'JWT expired' } });
     expect(await getCurrentUser()).toBeNull();
   });
 
@@ -400,6 +472,12 @@ describe('requestPasswordReset', () => {
       error: { status: 429, code: 'over_email_send_rate_limit', message: 'email rate limit exceeded' },
     });
     await expect(requestPasswordReset('ada@example.com')).rejects.toThrow(/only sends 2 emails per hour/);
+  });
+
+  it('succeeds silently for an unknown email so the address is never revealed', async () => {
+    auth.resetPasswordForEmail.mockResolvedValue({ data: {}, error: null });
+    await expect(requestPasswordReset('nobody@example.com')).resolves.toBeUndefined();
+    expect(auth.resetPasswordForEmail).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -460,14 +538,25 @@ describe('updatePassword', () => {
     await expect(updatePassword('newpass1')).rejects.toBeInstanceOf(UnauthenticatedError);
     expect(auth.updateUser).not.toHaveBeenCalled();
   });
+
+  it('revokes other sessions so the old password stops working everywhere', async () => {
+    await updatePassword('newpass1');
+    expect(auth.signOut).toHaveBeenCalledWith({ scope: 'others' });
+  });
+
+  it('lets the user sign in with the new password afterwards', async () => {
+    await updatePassword('newpass1');
+    const result = await signIn({ email: 'ada@example.com', password: 'newpass1' });
+    expect(result.user.email).toBe('ada@example.com');
+  });
 });
 
 describe('changePassword', () => {
   it('checks the current password before changing it', async () => {
-    await changePassword({ currentPassword: 'secret1', newPassword: 'newpass1' });
+    await changePassword({ currentPassword: 'secret12', newPassword: 'newpass1' });
     expect(auth.signInWithPassword).toHaveBeenCalledWith({
       email: 'ada@example.com',
-      password: 'secret1',
+      password: 'secret12',
     });
     expect(auth.updateUser).toHaveBeenCalledWith({ password: 'newpass1' });
   });
@@ -488,6 +577,11 @@ describe('changePassword', () => {
       changePassword({ currentPassword: 'samepass', newPassword: 'samepass' }),
     ).rejects.toBeInstanceOf(ValidationError);
     expect(auth.signInWithPassword).not.toHaveBeenCalled();
+  });
+
+  it('revokes other sessions so the old password stops working everywhere', async () => {
+    await changePassword({ currentPassword: 'secret12', newPassword: 'newpass1' });
+    expect(auth.signOut).toHaveBeenCalledWith({ scope: 'others' });
   });
 });
 

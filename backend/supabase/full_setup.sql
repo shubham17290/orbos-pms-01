@@ -1,3 +1,33 @@
+-- Orb-OS-01 — one-shot database setup for a fresh Supabase project.
+--
+-- HOW TO RUN (manual paste — only needed when `supabase db push` is not
+-- available on your machine):
+--   1. Open your Supabase project -> SQL Editor -> New query.
+--   2. Paste this ENTIRE file and click Run.
+--   3. The script ends with NOTIFY pgrst, 'reload schema', so the API
+--      picks up the new tables immediately.
+--
+-- WHAT IT DOES: applies the three migrations in order:
+--   1. 20261109131232_create_goals_tasks_schema.sql
+--      goals, goal_milestones, tasks (RLS on, but wide-open anon policies).
+--   2. 20261122120000_add_user_scoping.sql
+--      adds user_id to those three tables, revokes the anon grants and
+--      replaces the anon policies with per-user (auth.uid() = user_id)
+--      policies for the authenticated role.
+--   3. 20261122120001_create_habits_routines_activity_profiles.sql
+--      profiles, habits, habit_entries, routines, routine_activities,
+--      activity_logs — all owner-scoped with RLS from the start.
+--
+-- WARNING: run the whole file. Never run migration 1 on its own — it
+-- grants anon full CRUD, and only migration 2 takes that away.
+-- Re-running this file is safe: every CREATE uses IF NOT EXISTS and every
+-- policy is dropped before it is created. (Migration 2 adds user_id as
+-- NOT NULL, so it assumes the tables hold no rows yet — true for a fresh
+-- project. Delete any hand-inserted rows first if that is not the case.)
+--
+-- Tables created (9): goals, goal_milestones, tasks, profiles, habits,
+-- habit_entries, routines, routine_activities, activity_logs.
+
 /*
 # Create goals, milestones and tasks
 
@@ -103,7 +133,9 @@ CREATE POLICY "anon_update_tasks" ON tasks FOR UPDATE TO anon, authenticated USI
 DROP POLICY IF EXISTS "anon_delete_tasks" ON tasks;
 CREATE POLICY "anon_delete_tasks" ON tasks FOR DELETE TO anon, authenticated USING (true);
 
-
+-- ------------------------------------------------------------------
+-- Migration 2: scope goals, milestones and tasks to their owner
+-- ------------------------------------------------------------------
 /*
 # Scope goals, milestones and tasks to their owner
 
@@ -170,7 +202,9 @@ CREATE POLICY "own_insert_tasks" ON tasks FOR INSERT TO authenticated WITH CHECK
 CREATE POLICY "own_update_tasks" ON tasks FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 CREATE POLICY "own_delete_tasks" ON tasks FOR DELETE TO authenticated USING (auth.uid() = user_id);
 
-
+-- ------------------------------------------------------------------
+-- Migration 3: habits, routines, activity logs and profiles
+-- ------------------------------------------------------------------
 /*
 # Create habits, routines, activity logs and profiles
 
@@ -352,5 +386,7 @@ CREATE POLICY "own_update_activity_logs" ON activity_logs FOR UPDATE TO authenti
 DROP POLICY IF EXISTS "own_delete_activity_logs" ON activity_logs;
 CREATE POLICY "own_delete_activity_logs" ON activity_logs FOR DELETE TO authenticated USING (auth.uid() = user_id);
 
--- Refresh PostgREST's schema cache so the API sees the new tables immediately.
+-- Tell PostgREST to reload its schema cache so the new tables are
+-- visible to the API right away (otherwise you get PGRST205 until
+-- the cache refreshes on its own).
 NOTIFY pgrst, 'reload schema';

@@ -15,6 +15,9 @@ export function toApiError(error: unknown, fallback = 'Something went wrong.'): 
   if (error && typeof error === 'object') {
     const friendly = emailDeliveryMessage(error as { code?: unknown; status?: unknown; message?: unknown });
     if (friendly) return new ApiError('database_error', friendly);
+    if ((error as { status?: unknown }).status === 429) {
+      return new ApiError('database_error', 'Too many attempts. Wait a moment and try again.');
+    }
     if ('message' in error) {
       const { message } = error as { message: unknown };
       if (typeof message === 'string' && message) {

@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
@@ -23,10 +24,19 @@ export function ProfileMenu() {
   const { theme, setTheme } = useTheme();
   const { user, logout } = useAuth();
   const router = useRouter();
+  const [signingOut, setSigningOut] = useState(false);
 
   const handleSignOut = async () => {
-    await logout();
-    router.push('/login');
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await logout();
+      router.push('/login');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not sign you out. Check your connection and try again.');
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   const handleThemeChange = async (value: 'light' | 'dark' | 'system') => {
@@ -78,9 +88,9 @@ export function ProfileMenu() {
             Profile and settings
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem className="gap-2" onClick={handleSignOut}>
+        <DropdownMenuItem className="gap-2" onClick={handleSignOut} disabled={signingOut}>
           <LogOut className="h-4 w-4 text-muted-foreground" aria-hidden />
-          Sign out
+          {signingOut ? 'Signing out…' : 'Sign out'}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
