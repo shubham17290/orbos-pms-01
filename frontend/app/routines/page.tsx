@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
-import { fetchRoutines, createRoutine, updateRoutine, deleteRoutine, addRoutineActivity, updateRoutineActivity, deleteRoutineActivity, reorderRoutineActivities } from '@backend/services/routines.service';
+import { fetchRoutines, createRoutine, updateRoutine, deleteRoutine, reorderRoutineActivities } from '@backend/services/routines.service';
 import { ListChecks, Plus, Clock, Trash2, Edit, Play, CheckCircle2, MoveHorizontal } from 'lucide-react';
 import type { Routine, RoutineActivity } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
@@ -20,6 +20,7 @@ export default function RoutinesPage() {
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [loading, setLoading] = useState(true);
   const [openAdd, setOpenAdd] = useState(false);
+  const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
   const [dragSource, setDragSource] = useState<{ routineId: string; activityId: string } | null>(null);
 
   useEffect(() => {
@@ -36,14 +37,20 @@ export default function RoutinesPage() {
     }
   }
 
-  async function addRoutine(values: { name: string; description: string; activities: { title: string; durationMinutes: number }[] }) {
+  async function saveRoutine(values: { name: string; description: string; activities: { title: string; durationMinutes: number }[] }) {
     try {
-      await createRoutine({ ...values, active: true });
-      toast.success('Routine created');
+      if (editingRoutine) {
+        await updateRoutine(editingRoutine.id, { ...values });
+        toast.success('Routine updated');
+      } else {
+        await createRoutine({ ...values, active: true });
+        toast.success('Routine created');
+      }
       notifyDataChanged();
       setOpenAdd(false);
+      setEditingRoutine(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not create routine');
+      toast.error(err instanceof Error ? err.message : 'Could not save routine');
     }
   }
 
@@ -68,33 +75,6 @@ export default function RoutinesPage() {
     }
   }
 
-  async function updateActivity(routineId: string, activityId: string, patch: { title?: string; durationMinutes?: number; order?: number }) {
-    try {
-      await updateRoutineActivity(activityId, patch);
-      notifyDataChanged();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not update activity');
-    }
-  }
-
-  async function deleteActivity(routineId: string, activityId: string) {
-    try {
-      await deleteRoutineActivity(activityId);
-      notifyDataChanged();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not delete activity');
-    }
-  }
-
-  async function addActivity(routineId: string, title: string, durationMinutes: number) {
-    try {
-      await addRoutineActivity({ routineId, title, durationMinutes });
-      notifyDataChanged();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not add activity');
-    }
-  }
-
   if (loading) {
     return (
       <div className="space-y-6">
@@ -108,7 +88,18 @@ export default function RoutinesPage() {
 
   return (
     <>
-      {openAdd && <RoutineFormDialog open={openAdd} onOpenChange={setOpenAdd} onSubmit={addRoutine} />}
+      {(openAdd || editingRoutine) && (
+        <RoutineFormDialog
+          key={editingRoutine?.id ?? 'new'}
+          open={openAdd || editingRoutine !== null}
+          routine={editingRoutine}
+          onOpenChange={(open) => {
+            setOpenAdd(open);
+            if (!open) setEditingRoutine(null);
+          }}
+          onSubmit={saveRoutine}
+        />
+      )}
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
@@ -201,7 +192,7 @@ export default function RoutinesPage() {
                 </div>
                 <CardFooter className="p-4">
                   <div className="flex gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setOpenAdd(true)} className="flex-1 gap-1.5">
+                    <Button variant="outline" size="sm" onClick={() => setEditingRoutine(routine)} className="flex-1 gap-1.5">
                       <Edit className="h-3.5 w-3.5" aria-hidden /> Edit
                     </Button>
                     <Button variant="destructive" size="sm" onClick={() => deleteRoutineConfirmed(routine.id)} className="h-9 p-2" aria-label="Delete routine">
@@ -218,11 +209,11 @@ export default function RoutinesPage() {
   );
 }
 
-function RoutineFormDialog({ open, onOpenChange, onSubmit }: { open: boolean; onOpenChange: (open: boolean) => void; onSubmit: (values: any) => void }) {
+function RoutineFormDialog({ open, onOpenChange, routine = null, onSubmit }: { open: boolean; onOpenChange: (open: boolean) => void; routine?: Routine | null; onSubmit: (values: any) => void }) {
   const [formData, setFormData] = useState({
-    name: '',
-    description: '',
-    activities: [{ title: '', durationMinutes: 10 }],
+    name: routine?.name ?? '',
+    description: routine?.description ?? '',
+    activities: routine?.activities.map((a) => ({ title: a.title, durationMinutes: a.durationMinutes })) ?? [{ title: '', durationMinutes: 10 }],
   });
 
   if (!open) return null;
@@ -234,8 +225,8 @@ function RoutineFormDialog({ open, onOpenChange, onSubmit }: { open: boolean; on
         <div className="relative w-full max-w-md mx-4">
           <Card className="overflow-hidden">
             <CardHeader>
-              <CardTitle>New routine</CardTitle>
-              <CardDescription>Add ordered activities with durations.</CardDescription>
+              <CardTitle>{routine ? 'Edit routine' : 'New routine'}</CardTitle>
+              <CardDescription>{routine ? 'Update the routine and its activities.' : 'Add ordered activities with durations.'}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
@@ -281,7 +272,7 @@ function RoutineFormDialog({ open, onOpenChange, onSubmit }: { open: boolean; on
             <CardFooter className="flex gap-2">
               <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
               <Button onClick={() => onSubmit({ name: formData.name, description: formData.description, activities: formData.activities.filter((a: { title: string }) => a.title.trim()) })} disabled={!formData.name.trim()}>
-                Create routine
+                {routine ? 'Save changes' : 'Create routine'}
               </Button>
             </CardFooter>
           </Card>

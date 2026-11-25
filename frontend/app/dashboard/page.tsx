@@ -16,7 +16,7 @@ import { Plus, CheckCircle2, Clock, Target, Activity, TrendingUp, Calendar, Refr
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
 import { toggleHabitEntry, getHabitEntry, fetchHabits } from '@backend/services/habits.service';
-import type { Habit } from '@backend/types/planner';
+import type { Habit, HabitEntry } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
 import { StatCard } from '@/components/shared/stat-card';
 import { SectionHeader } from '@/components/shared/section-header';
@@ -29,13 +29,35 @@ export default function DashboardPage() {
   const tasks = useTasks();
   const today = todayKey();
   const [habits, setHabits] = useState<Habit[]>([]);
+  const [todayEntries, setTodayEntries] = useState<Record<string, HabitEntry>>({});
   const [habitLoading, setHabitLoading] = useState(true);
   const [openTask, setOpenTask] = useState(false);
+  const [editingTask, setEditingTask] = useState<import('@backend/types/planner').Task | null>(null);
   const [openGoal, setOpenGoal] = useState(false);
 
   useEffect(() => {
-    fetchHabits().then((h) => { setHabits(h); setHabitLoading(false); });
-  }, [version]);
+    let active = true;
+    (async () => {
+      setHabitLoading(true);
+      try {
+        const hs = await fetchHabits();
+        if (!active) return;
+        setHabits(hs);
+        const entries: Record<string, HabitEntry> = {};
+        await Promise.all(hs.map(async (h) => {
+          const entry = await getHabitEntry(h.id, today);
+          if (entry) entries[h.id] = entry;
+        }));
+        if (!active) return;
+        setTodayEntries(entries);
+      } finally {
+        if (active) setHabitLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [version, today]);
 
   if (goals.loading || tasks.loading || habitLoading) {
     return (
@@ -90,9 +112,9 @@ export default function DashboardPage() {
 
   async function toggleHabit(habitId: string, date: string, completed: boolean) {
     try {
-      await toggleHabitEntry(habitId, date, completed);
+      const entry = await toggleHabitEntry(habitId, date, completed);
+      setTodayEntries((prev) => ({ ...prev, [habitId]: entry }));
       notifyDataChanged();
-      setHabits(prev => prev.map(h => (h.id === habitId ? { ...h } : h)));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not update habit');
     }
@@ -100,7 +122,14 @@ export default function DashboardPage() {
 
   return (
     <>
-      <TaskFormDialog open={openTask} onOpenChange={setOpenTask} />
+      <TaskFormDialog
+        open={openTask || editingTask !== null}
+        onOpenChange={(open) => {
+          setOpenTask(open);
+          if (!open) setEditingTask(null);
+        }}
+        task={editingTask}
+      />
       <GoalFormDialog open={openGoal} onOpenChange={setOpenGoal} />
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between animate-fade-in">
@@ -183,7 +212,7 @@ export default function DashboardPage() {
                               await updateTask(t.id, { status: t.status === 'completed' ? 'todo' : 'completed' } as any);
                               notifyDataChanged();
                             }}
-                            onEdit={() => setOpenTask(true)}
+                            onEdit={(t) => setEditingTask(t)}
                             onDelete={async () => {
                               const { deleteTask } = await import('@backend/services/tasks.service');
                               await deleteTask(task.id);
@@ -256,7 +285,9 @@ export default function DashboardPage() {
                     title="No habits yet"
                     description="Create your first habit to start tracking consistency."
                     action={
-                      <Button variant="outline" size="sm" onClick={() => setOpenGoal(true)}>Create habit</Button>
+                      <Button variant="outline" size="sm" asChild>
+                        <a href="/habits">Create habit</a>
+                      </Button>
                     }
                   />
                 ) : (
@@ -387,6 +418,7 @@ export default function DashboardPage() {
   );
 
   function getHabitEntrySync(habitId: string, date: string): { completed: boolean } | null {
-    return null;
+    const entry = todayEntries[habitId];
+    return entry && entry.date === date ? entry : null;
   }
 }

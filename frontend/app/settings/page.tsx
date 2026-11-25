@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useTheme } from 'next-themes';
+import { setDatePreferences } from '@/lib/dates';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
 import {
@@ -17,6 +18,7 @@ import {
   getCurrentUser,
   requestEmailChange,
   updateCurrentUser,
+  type ProfilePatch,
 } from '@backend/services/auth.service';
 import { Sun, Moon, Monitor, Mail, Layout, Lock } from 'lucide-react';
 import type { User } from '@backend/types/planner';
@@ -90,6 +92,28 @@ function SettingsPageContent() {
       active = false;
     };
   }, [searchParams, loadUser]);
+
+  async function savePreference(patch: ProfilePatch) {
+    if (!user) return;
+    const previous = user;
+    setUser({ ...user, ...patch });
+    try {
+      const updated = await updateCurrentUser(patch);
+      setUser(updated);
+      if (patch.dateFormat !== undefined || patch.timeFormat !== undefined) {
+        setDatePreferences({ dateFormat: updated.dateFormat, timeFormat: updated.timeFormat });
+      }
+      toast.success('Preference saved');
+    } catch (err) {
+      setUser(previous);
+      toast.error(err instanceof Error ? err.message : 'Could not save preference');
+    }
+  }
+
+  async function handleThemeChange(value: 'light' | 'dark' | 'system') {
+    setTheme(value);
+    await savePreference({ theme: value });
+  }
 
   async function saveProfile() {
     if (!user) return;
@@ -232,7 +256,7 @@ function SettingsPageContent() {
                 <h3 className="text-body font-semibold text-foreground">Theme</h3>
                 <p className="text-caption text-muted-foreground">Choose your preferred color scheme.</p>
               </div>
-              <Select value={theme ?? 'system'} onValueChange={setTheme}>
+              <Select value={user?.theme ?? theme ?? 'system'} onValueChange={(v) => handleThemeChange(v as 'light' | 'dark' | 'system')}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -248,7 +272,7 @@ function SettingsPageContent() {
                 <h3 className="text-body font-semibold text-foreground">Date format</h3>
                 <p className="text-caption text-muted-foreground">How dates are displayed.</p>
               </div>
-              <Select value="MMM d, yyyy">
+              <Select value={user?.dateFormat ?? 'MMM d, yyyy'} onValueChange={(v) => savePreference({ dateFormat: v })}>
                 <SelectTrigger>
                   <SelectValue>MMM d, yyyy</SelectValue>
                 </SelectTrigger>
@@ -264,7 +288,7 @@ function SettingsPageContent() {
                 <h3 className="text-body font-semibold text-foreground">Time format</h3>
                 <p className="text-caption text-muted-foreground">12-hour or 24-hour clock.</p>
               </div>
-              <Select value="12">
+              <Select value={user?.timeFormat ?? '12'} onValueChange={(v) => savePreference({ timeFormat: v })}>
                 <SelectTrigger>
                   <SelectValue>12-hour</SelectValue>
                 </SelectTrigger>
@@ -279,7 +303,7 @@ function SettingsPageContent() {
                 <h3 className="text-body font-semibold text-foreground">Week starts on</h3>
                 <p className="text-caption text-muted-foreground">First day of the week in calendar views.</p>
               </div>
-              <Select value="1">
+              <Select value={String(user?.weekStartsOn ?? 1)} onValueChange={(v) => savePreference({ weekStartsOn: Number(v) as 0 | 1 })}>
                 <SelectTrigger>
                   <SelectValue>Monday</SelectValue>
                 </SelectTrigger>
@@ -374,18 +398,6 @@ function SettingsPageContent() {
               <Button variant="outline" size="sm" onClick={handlePasswordChange} disabled={pwSaving}>
                 {pwSaving ? 'Updating…' : 'Update password'}
               </Button>
-            </div>
-            <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50 opacity-50 pointer-events-none">
-              <div className="flex items-center gap-3">
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
-                  <Mail className="h-4 w-4" aria-hidden />
-                </div>
-                <div>
-                  <h3 className="text-body font-medium text-foreground">Email preferences</h3>
-                  <p className="text-caption text-muted-foreground">Manage notification settings.</p>
-                </div>
-              </div>
-              <span className="text-caption text-muted-foreground">Coming soon</span>
             </div>
           </div>
         </CardContent>

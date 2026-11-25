@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { useTheme } from 'next-themes';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Header } from '@/components/layout/header';
 import { SidebarContent } from '@/components/layout/sidebar';
 import { getCurrentUser } from '@backend/services/auth.service';
+import { setDatePreferences } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 
 const SIDEBAR_STORAGE_KEY = 'pms-sidebar-collapsed';
@@ -14,9 +16,11 @@ const AUTH_PREFIXES = ['/login', '/register', '/forgot-password', '/reset-passwo
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { setTheme } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
+  const preferencesApplied = useRef(false);
   const isAuthRoute = AUTH_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 
   useEffect(() => {
@@ -34,7 +38,17 @@ export function AppShell({ children }: { children: ReactNode }) {
       .then((user) => {
         if (!active) return;
         if (!user) router.replace('/login');
-        else setAuthChecked(true);
+        else {
+          setAuthChecked(true);
+          /* Apply the saved preferences once per session: the theme and the
+             date/time formats the user chose in Settings. Applied once so a
+             theme change made elsewhere is never clobbered by a re-check. */
+          if (!preferencesApplied.current) {
+            preferencesApplied.current = true;
+            setDatePreferences({ dateFormat: user.dateFormat, timeFormat: user.timeFormat });
+            if (user.theme) setTheme(user.theme);
+          }
+        }
       })
       .catch(() => {
         if (active) router.replace('/login');
@@ -42,7 +56,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [isAuthRoute, pathname, router]);
+  }, [isAuthRoute, pathname, router, setTheme]);
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {

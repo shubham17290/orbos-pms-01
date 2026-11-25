@@ -9,11 +9,11 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
-import { fetchHabits, fetchAllHabits, createHabit, updateHabit, deleteHabit, toggleHabitEntry, getHabitEntry, computeStreak } from '@backend/services/habits.service';
+import { fetchHabits, fetchAllHabits, createHabit, updateHabit, deleteHabit, toggleHabitEntry, fetchHabitEntries, computeStreak } from '@backend/services/habits.service';
 import { todayKey, formatDateKey } from '@/lib/dates';
 import { startOfMonth, endOfMonth, eachDayOfInterval, format, isSameMonth, isSameDay, subMonths, addMonths } from 'date-fns';
 import { Repeat, Plus, Clock, Trash2, Edit, Activity, CheckCircle2, Flame, ChevronLeft, ChevronRight } from 'lucide-react';
-import type { Habit } from '@backend/types/planner';
+import type { Habit, HabitEntry } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
 import { SectionHeader } from '@/components/shared/section-header';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -23,36 +23,60 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export default function HabitsPage() {
   const { version, notifyDataChanged } = useDataRefresh();
   const [habits, setHabits] = useState<Habit[]>([]);
+  const [entries, setEntries] = useState<Record<string, HabitEntry[]>>({});
+  const [streaks, setStreaks] = useState<Record<string, { current: number; longest: number }>>({});
   const [loading, setLoading] = useState(true);
   const [openAdd, setOpenAdd] = useState(false);
+  const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
   const [selectedMonth, setSelectedMonth] = useState(new Date());
   const today = todayKey();
 
   useEffect(() => {
-    loadHabits();
-  }, [version]);
+    let active = true;
+    (async () => {
+      setLoading(true);
+      try {
+        const hs = await fetchAllHabits();
+        if (!active) return;
+        setHabits(hs);
+        const entriesByHabit: Record<string, HabitEntry[]> = {};
+        await Promise.all(hs.map(async (h) => {
+          entriesByHabit[h.id] = await fetchHabitEntries(h.id);
+        }));
+        if (!active) return;
+        setEntries(entriesByHabit);
+        const streaksByHabit: Record<string, { current: number; longest: number }> = {};
+        await Promise.all(hs.map(async (h) => {
+          streaksByHabit[h.id] = await computeStreak(h, entriesByHabit[h.id] ?? [], today);
+        }));
+        if (!active) return;
+        setStreaks(streaksByHabit);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [version, today]);
 
-  async function loadHabits() {
-    setLoading(true);
-    try {
-      const hs = await fetchAllHabits();
-      setHabits(hs);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function addHabit(values: {
+  async function saveHabit(values: {
     name: string; description: string; category: string; frequency: 'daily' | 'weekly';
     targetDays: number[]; startDate: string; reminderPreference: boolean;
   }) {
     try {
-      await createHabit(values);
-      toast.success('Habit created');
+      if (editingHabit) {
+        await updateHabit(editingHabit.id, values);
+        toast.success('Habit updated');
+      } else {
+        await createHabit(values);
+        toast.success('Habit created');
+      }
       notifyDataChanged();
       setOpenAdd(false);
+      setEditingHabit(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not create habit');
+      toast.error(err instanceof Error ? err.message : 'Could not save habit');
     }
   }
 
@@ -93,7 +117,18 @@ export default function HabitsPage() {
 
   return (
     <>
-      {openAdd && <HabitFormDialog open={openAdd} onOpenChange={setOpenAdd} onSubmit={addHabit} />}
+      {(openAdd || editingHabit) && (
+        <HabitFormDialog
+          key={editingHabit?.id ?? 'new'}
+          open={openAdd || editingHabit !== null}
+          habit={editingHabit}
+          onOpenChange={(open) => {
+            setOpenAdd(open);
+            if (!open) setEditingHabit(null);
+          }}
+          onSubmit={saveHabit}
+        />
+      )}
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
@@ -272,7 +307,7 @@ export default function HabitsPage() {
                             </div>
                           </div>
                           <div className="flex items-center gap-1">
-                            <Button variant="ghost" size="icon" onClick={() => setOpenAdd(true)} aria-label="Edit habit">
+                            <Button variant="ghost" size="icon" onClick={() => setEditingHabit(habit)} aria-label="Edit habit">
                               <Edit className="h-4 w-4" />
                             </Button>
                             <Button variant="ghost" size="icon" onClick={() => deleteHabitConfirmed(habit.id)} aria-label="Delete habit" className="text-muted-foreground hover:text-destructive">
@@ -311,25 +346,25 @@ export default function HabitsPage() {
   );
 
   function getHabitEntrySync(habitId: string, date: string): { completed: boolean } | null {
-    return null;
+    return (entries[habitId] ?? []).find((e) => e.date === date) ?? null;
   }
 
   function computeStreakSync(habit: Habit): { current: number; longest: number } {
-    return { current: 0, longest: 0 };
+    return streaks[habit.id] ?? { current: 0, longest: 0 };
   }
 }
 
-function HabitFormDialog({ open, onOpenChange, onSubmit }: { open: boolean; onOpenChange: (open: boolean) => void; onSubmit: (values: any) => void }) {
+function HabitFormDialog({ open, onOpenChange, habit = null, onSubmit }: { open: boolean; onOpenChange: (open: boolean) => void; habit?: Habit | null; onSubmit: (values: any) => void }) {
   const [formData, setFormData] = useState({
-    name: '',
-    description: '',
-    category: 'Personal Development',
-    frequency: 'daily' as 'daily' | 'weekly',
-    targetDays: [] as number[],
-    startDate: todayKey(),
-    reminderPreference: true,
+    name: habit?.name ?? '',
+    description: habit?.description ?? '',
+    category: habit?.category ?? 'Personal Development',
+    frequency: (habit?.frequency ?? 'daily') as 'daily' | 'weekly',
+    targetDays: habit?.targetDays ?? [],
+    startDate: habit?.startDate ?? todayKey(),
+    reminderPreference: habit?.reminderPreference ?? true,
   });
-  const [selectedDays, setSelectedDays] = useState<number[]>([]);
+  const [selectedDays, setSelectedDays] = useState<number[]>(habit?.targetDays ?? []);
 
   if (!open) return null;
 
@@ -340,8 +375,8 @@ function HabitFormDialog({ open, onOpenChange, onSubmit }: { open: boolean; onOp
         <div className="relative w-full max-w-md mx-4">
           <Card className="overflow-hidden">
             <CardHeader>
-              <CardTitle>New habit</CardTitle>
-              <CardDescription>Track a habit you want to build.</CardDescription>
+              <CardTitle>{habit ? 'Edit habit' : 'New habit'}</CardTitle>
+              <CardDescription>{habit ? 'Update the habit details.' : 'Track a habit you want to build.'}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
@@ -412,7 +447,7 @@ function HabitFormDialog({ open, onOpenChange, onSubmit }: { open: boolean; onOp
             <CardFooter className="flex gap-2">
               <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
               <Button onClick={() => onSubmit({ ...formData, targetDays: selectedDays })} disabled={!formData.name.trim()}>
-                Create habit
+                {habit ? 'Save changes' : 'Create habit'}
               </Button>
             </CardFooter>
           </Card>
