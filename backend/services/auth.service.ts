@@ -1,9 +1,11 @@
 import { requireUserId } from '../lib/current-user';
-import { ApiError } from '../lib/errors';
+import { ApiError, UnauthenticatedError } from '../lib/errors';
 import { getSupabase } from '../lib/supabase';
 import {
+  changePasswordSchema,
   emailSchema,
   parseInput,
+  passwordSchema,
   profilePatchSchema,
   signInSchema,
   signUpSchema,
@@ -23,6 +25,11 @@ export interface SignInInput {
   password: string;
 }
 
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+}
+
 export interface ProfilePatch {
   name?: string;
   bio?: string | null;
@@ -31,6 +38,22 @@ export interface ProfilePatch {
   dateFormat?: string;
   timeFormat?: string;
   weekStartsOn?: 0 | 1;
+}
+
+/**
+ * Absolute URL for an in-app auth landing page (password reset, email
+ * confirmation, email change). Supabase email links point here, and the page
+ * itself exchanges the `?code=` from the link for a session. Returns
+ * undefined outside the browser (tests, server), where Supabase falls back
+ * to the project's Site URL.
+ *
+ * NOTE: these URLs must be allowlisted in the Supabase dashboard under
+ * Authentication -> URL Configuration -> Redirect URLs, e.g.
+ * `https://your-app.example/reset-password`.
+ */
+function authRedirectUrl(path: string): string | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return `${window.location.origin}${path}`;
 }
 
 async function fetchProfile(userId: string): Promise<User | null> {
@@ -46,10 +69,22 @@ async function fetchProfile(userId: string): Promise<User | null> {
 /**
  * Returns the user's profile row, creating it from their auth record when it
  * does not exist yet (e.g. first sign-in after confirming their email).
+ * Also keeps the stored email in sync with the auth record, so a confirmed
+ * email change shows up in the profile without a separate update.
  */
 async function ensureProfile(userId: string, fallback: { name: string; email: string }): Promise<User> {
   const existing = await fetchProfile(userId);
-  if (existing) return existing;
+  if (existing) {
+    if (fallback.email && existing.email !== fallback.email) {
+      const { error } = await getSupabase()
+        .from('profiles')
+        .update({ email: fallback.email, updated_at: new Date().toISOString() })
+        .eq('id', userId);
+      if (!error) return { ...existing, email: fallback.email };
+      // A stale stored email is cosmetic; never fail sign-in over it.
+    }
+    return existing;
+  }
   const row = unwrap(
     await getSupabase()
       .from('profiles')
@@ -66,12 +101,15 @@ function displayNameFromAuth(metadata: Record<string, unknown> | undefined, emai
   return email.split('@')[0] || 'User';
 }
 
-export async function signUp(input: SignUpInput): Promise<{ user: User; token: string }> {
+export async function signUp(input: SignUpInput): Promise<{ user: User }> {
   const values = parseInput(signUpSchema, input, 'Sign up');
   const { data, error } = await getSupabase().auth.signUp({
     email: values.email,
     password: values.password,
-    options: { data: { name: values.name } },
+    options: {
+      data: { name: values.name },
+      emailRedirectTo: authRedirectUrl('/login?confirmed=1'),
+    },
   });
   if (error) {
     if (error.status === 422 || error.message.toLowerCase().includes('already registered')) {
@@ -91,16 +129,23 @@ export async function signUp(input: SignUpInput): Promise<{ user: User; token: s
     );
   }
   const user = await ensureProfile(data.user.id, { name: values.name, email: values.email });
-  return { user, token: data.session.access_token };
+  return { user };
 }
 
-export async function signIn(input: SignInInput): Promise<{ user: User; token: string }> {
+export async function signIn(input: SignInInput): Promise<{ user: User }> {
   const values = parseInput(signInSchema, input, 'Sign in');
   const { data, error } = await getSupabase().auth.signInWithPassword({
     email: values.email,
     password: values.password,
   });
   if (error) {
+    const message = error.message.toLowerCase();
+    if (message.includes('not confirmed')) {
+      throw new ApiError(
+        'email_confirmation_required',
+        'Confirm your email first — check your inbox for the confirmation link, then sign in.',
+      );
+    }
     if (error.status === 400) {
       throw new ApiError('invalid_credentials', 'Invalid email or password.');
     }
@@ -114,7 +159,7 @@ export async function signIn(input: SignInInput): Promise<{ user: User; token: s
     name: displayNameFromAuth(data.user.user_metadata, email),
     email,
   });
-  return { user, token: data.session.access_token };
+  return { user };
 }
 
 export async function getCurrentUser(): Promise<User | null> {
@@ -157,8 +202,106 @@ export async function updateCurrentUser(patch: ProfilePatch): Promise<User> {
 
 export async function requestPasswordReset(email: string): Promise<void> {
   const address = parseInput(emailSchema, email, 'Password reset');
-  const { error } = await getSupabase().auth.resetPasswordForEmail(address);
+  const { error } = await getSupabase().auth.resetPasswordForEmail(address, {
+    redirectTo: authRedirectUrl('/reset-password'),
+  });
   if (error) throw toApiError(error);
+}
+
+/**
+ * Exchanges the `?code=` Supabase appends to an email link (confirmation,
+ * password recovery, email change) for a session. Throws a readable error
+ * when the link is invalid or expired.
+ *
+ * The Supabase client also tries to exchange the code from the URL itself
+ * when it is created, so a failed explicit exchange may just mean that
+ * auto-detection already won the race — in that case a session exists and
+ * the exchange counts as done.
+ */
+export async function exchangeAuthCode(code: string): Promise<void> {
+  const { error } = await getSupabase().auth.exchangeCodeForSession(code);
+  if (!error) return;
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const { data } = await getSupabase().auth.getSession();
+  if (data.session) return;
+  throw new ApiError(
+    'validation_error',
+    'This link is invalid or has expired. Request a new one and try again.',
+  );
+}
+
+/**
+ * Sets a new password for the signed-in user. Used by the reset-password
+ * page, where the session comes from the recovery link.
+ */
+export async function updatePassword(password: string): Promise<void> {
+  const value = parseInput(passwordSchema, password, 'New password');
+  const { data } = await getSupabase().auth.getUser();
+  if (!data.user) {
+    throw new UnauthenticatedError('Your reset link has expired. Request a new one and try again.');
+  }
+  const { error } = await getSupabase().auth.updateUser({ password: value });
+  if (error) throw toApiError(error);
+}
+
+/**
+ * Changes the signed-in user's password. Supabase has no "verify current
+ * password" call, so the current password is checked by re-signing in with
+ * it — a wrong one fails here, before anything changes.
+ */
+export async function changePassword(input: ChangePasswordInput): Promise<void> {
+  const values = parseInput(changePasswordSchema, input, 'Change password');
+  const { data } = await getSupabase().auth.getUser();
+  const email = data.user?.email;
+  if (!email) throw new UnauthenticatedError();
+  const { error: signInError } = await getSupabase().auth.signInWithPassword({
+    email,
+    password: values.currentPassword,
+  });
+  if (signInError) {
+    if (signInError.status === 400) {
+      throw new ApiError('invalid_credentials', 'Your current password is incorrect.');
+    }
+    throw toApiError(signInError);
+  }
+  const { error } = await getSupabase().auth.updateUser({ password: values.newPassword });
+  if (error) throw toApiError(error);
+}
+
+/**
+ * Starts an email change: Supabase sends a confirmation link to the new
+ * address, and the auth email only switches once that link is confirmed
+ * (the link lands on Settings, which then syncs the profile row).
+ */
+export async function requestEmailChange(newEmail: string): Promise<void> {
+  const address = parseInput(emailSchema, newEmail, 'Email change');
+  const { data } = await getSupabase().auth.getUser();
+  const currentEmail = data.user?.email;
+  if (!currentEmail) throw new UnauthenticatedError();
+  if (address.toLowerCase() === currentEmail.toLowerCase()) {
+    throw new ApiError('validation_error', 'That is already your email address.');
+  }
+  const { error } = await getSupabase().auth.updateUser(
+    { email: address },
+    { emailRedirectTo: authRedirectUrl('/settings?email_changed=1') },
+  );
+  if (error) throw toApiError(error);
+}
+
+/** Re-sends the sign-up confirmation email (e.g. the first one never arrived). */
+export async function resendConfirmationEmail(email: string): Promise<void> {
+  const address = parseInput(emailSchema, email, 'Confirmation email');
+  const { error } = await getSupabase().auth.resend({
+    type: 'signup',
+    email: address,
+    options: { emailRedirectTo: authRedirectUrl('/login?confirmed=1') },
+  });
+  if (error) {
+    if (error.message.toLowerCase().includes('already confirmed')) {
+      throw new ApiError('validation_error', 'This email is already confirmed. Try signing in.');
+    }
+    throw toApiError(error);
+  }
 }
 
 export async function signOut(): Promise<void> {

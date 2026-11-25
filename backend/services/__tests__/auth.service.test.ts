@@ -1,0 +1,361 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError, UnauthenticatedError, ValidationError } from '../../lib/errors';
+import { getSupabase } from '../../lib/supabase';
+import {
+  changePassword,
+  exchangeAuthCode,
+  getCurrentUser,
+  requestEmailChange,
+  requestPasswordReset,
+  resendConfirmationEmail,
+  signIn,
+  signUp,
+  updatePassword,
+} from '../auth.service';
+
+vi.mock('../../lib/supabase', () => ({ getSupabase: vi.fn() }));
+
+const USER_ID = '11111111-1111-4111-8111-111111111111';
+const AUTH_USER = { id: USER_ID, email: 'ada@example.com', user_metadata: { name: 'Ada' } };
+const SESSION = { access_token: 'fake-token', user: AUTH_USER };
+
+type Row = Record<string, unknown>;
+
+/** Minimal in-memory stand-in for the Supabase query builder (profiles only). */
+class FakeQuery {
+  private op: 'select' | 'upsert' | 'update' = 'select';
+  private payload: Row | null = null;
+  private filters: Array<{ column: string; value: unknown }> = [];
+  private mode: 'many' | 'single' | 'maybeSingle' = 'many';
+
+  constructor(
+    private table: string,
+    private tables: Record<string, Row[]>,
+  ) {}
+
+  select(): this {
+    return this;
+  }
+
+  upsert(payload: Row, _options?: unknown): this {
+    this.op = 'upsert';
+    this.payload = payload;
+    return this;
+  }
+
+  update(payload: Row): this {
+    this.op = 'update';
+    this.payload = payload;
+    return this;
+  }
+
+  eq(column: string, value: unknown): this {
+    this.filters.push({ column, value });
+    return this;
+  }
+
+  single(): this {
+    this.mode = 'single';
+    return this;
+  }
+
+  maybeSingle(): this {
+    this.mode = 'maybeSingle';
+    return this;
+  }
+
+  then(onFulfilled: (value: unknown) => unknown, onRejected?: (reason: unknown) => unknown): unknown {
+    return Promise.resolve(this.execute()).then(onFulfilled, onRejected);
+  }
+
+  private matches(row: Row): boolean {
+    return this.filters.every((filter) => row[filter.column] === filter.value);
+  }
+
+  private execute(): { data: unknown; error: { message: string; code?: string } | null } {
+    const rows = this.tables[this.table] ?? [];
+    if (this.op === 'upsert') {
+      const row: Row = {
+        ...this.payload,
+        created_at: '2026-11-22T00:00:00.000Z',
+        updated_at: '2026-11-22T00:00:00.000Z',
+      };
+      const index = rows.findIndex((item) => item.id === row.id);
+      if (index >= 0) rows[index] = { ...rows[index], ...row };
+      else rows.push(row);
+      return this.shape([rows.find((item) => item.id === row.id)!]);
+    }
+    if (this.op === 'update') {
+      const matched = rows.filter((row) => this.matches(row));
+      matched.forEach((row) => Object.assign(row, this.payload));
+      return this.shape(matched);
+    }
+    return this.shape(rows.filter((row) => this.matches(row)));
+  }
+
+  private shape(result: Row[]): { data: unknown; error: { message: string; code?: string } | null } {
+    if (this.mode === 'single') {
+      if (result.length === 0) {
+        return { data: null, error: { message: 'No rows found', code: 'PGRST116' } };
+      }
+      return { data: result[0], error: null };
+    }
+    if (this.mode === 'maybeSingle') {
+      return { data: result[0] ?? null, error: null };
+    }
+    return { data: result, error: null };
+  }
+}
+
+function profileRow(overrides: Partial<Row> = {}): Row {
+  return {
+    id: USER_ID,
+    name: 'Ada',
+    email: 'ada@example.com',
+    avatar_url: null,
+    bio: null,
+    theme: 'system',
+    date_format: 'MMM d, yyyy',
+    time_format: '12',
+    week_starts_on: 1,
+    created_at: '2026-11-22T00:00:00.000Z',
+    updated_at: '2026-11-22T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+const auth = {
+  signUp: vi.fn(),
+  signInWithPassword: vi.fn(),
+  getUser: vi.fn(),
+  getSession: vi.fn(),
+  resetPasswordForEmail: vi.fn(),
+  updateUser: vi.fn(),
+  resend: vi.fn(),
+  signOut: vi.fn(),
+  exchangeCodeForSession: vi.fn(),
+};
+
+let tables: Record<string, Row[]>;
+
+beforeEach(() => {
+  tables = { profiles: [] };
+  (globalThis as unknown as { window: unknown }).window = {
+    location: { origin: 'https://app.example' },
+  };
+  auth.signUp.mockResolvedValue({ data: { user: AUTH_USER, session: SESSION }, error: null });
+  auth.signInWithPassword.mockResolvedValue({
+    data: { user: AUTH_USER, session: SESSION },
+    error: null,
+  });
+  auth.getUser.mockResolvedValue({ data: { user: AUTH_USER }, error: null });
+  auth.getSession.mockResolvedValue({ data: { session: SESSION }, error: null });
+  auth.resetPasswordForEmail.mockResolvedValue({ data: {}, error: null });
+  auth.updateUser.mockResolvedValue({ data: { user: AUTH_USER }, error: null });
+  auth.resend.mockResolvedValue({ data: {}, error: null });
+  auth.signOut.mockResolvedValue({ error: null });
+  auth.exchangeCodeForSession.mockResolvedValue({
+    data: { session: SESSION, user: AUTH_USER },
+    error: null,
+  });
+  vi.mocked(getSupabase).mockReturnValue({
+    auth,
+    from: (table: string) => new FakeQuery(table, tables),
+  } as unknown as SupabaseClient);
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+  delete (globalThis as unknown as { window?: unknown }).window;
+});
+
+describe('signUp', () => {
+  it('creates the profile and returns the user without a token', async () => {
+    const result = await signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret1' });
+    expect(result).not.toHaveProperty('token');
+    expect(result.user.name).toBe('Ada');
+    expect(tables.profiles).toHaveLength(1);
+    expect(tables.profiles[0].email).toBe('ada@example.com');
+    expect(auth.signUp).toHaveBeenCalledWith({
+      email: 'ada@example.com',
+      password: 'secret1',
+      options: {
+        data: { name: 'Ada' },
+        emailRedirectTo: 'https://app.example/login?confirmed=1',
+      },
+    });
+  });
+
+  it('throws email_confirmation_required when there is no session yet', async () => {
+    auth.signUp.mockResolvedValue({ data: { user: AUTH_USER, session: null }, error: null });
+    await expect(
+      signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret1' }),
+    ).rejects.toMatchObject({ code: 'email_confirmation_required' });
+    expect(tables.profiles).toHaveLength(0);
+  });
+
+  it('reports a duplicate email as a validation error', async () => {
+    auth.signUp.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { status: 422, message: 'User already registered' },
+    });
+    await expect(
+      signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret1' }),
+    ).rejects.toMatchObject({ code: 'validation_error' });
+  });
+});
+
+describe('signIn', () => {
+  it('returns the user without a token and creates a missing profile', async () => {
+    const result = await signIn({ email: 'ada@example.com', password: 'secret1' });
+    expect(result).not.toHaveProperty('token');
+    expect(result.user.email).toBe('ada@example.com');
+    expect(tables.profiles).toHaveLength(1);
+  });
+
+  it('distinguishes an unconfirmed email from a wrong password', async () => {
+    auth.signInWithPassword.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { status: 400, message: 'Email not confirmed' },
+    });
+    await expect(signIn({ email: 'ada@example.com', password: 'secret1' })).rejects.toMatchObject({
+      code: 'email_confirmation_required',
+    });
+
+    auth.signInWithPassword.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { status: 400, message: 'Invalid login credentials' },
+    });
+    await expect(signIn({ email: 'ada@example.com', password: 'wrongpass' })).rejects.toMatchObject({
+      code: 'invalid_credentials',
+    });
+  });
+});
+
+describe('getCurrentUser', () => {
+  it('returns null when nobody is signed in', async () => {
+    auth.getUser.mockResolvedValue({ data: { user: null }, error: { message: 'Auth session missing' } });
+    expect(await getCurrentUser()).toBeNull();
+  });
+
+  it('returns the existing profile', async () => {
+    tables.profiles = [profileRow()];
+    const user = await getCurrentUser();
+    expect(user?.email).toBe('ada@example.com');
+  });
+
+  it('syncs the stored email when the auth email changed', async () => {
+    tables.profiles = [profileRow({ email: 'old@example.com' })];
+    const user = await getCurrentUser();
+    expect(user?.email).toBe('ada@example.com');
+    expect(tables.profiles[0].email).toBe('ada@example.com');
+  });
+});
+
+describe('requestPasswordReset', () => {
+  it('points the reset email at the reset-password page', async () => {
+    await requestPasswordReset('ada@example.com');
+    expect(auth.resetPasswordForEmail).toHaveBeenCalledWith('ada@example.com', {
+      redirectTo: 'https://app.example/reset-password',
+    });
+  });
+});
+
+describe('exchangeAuthCode', () => {
+  it('exchanges the code from an email link', async () => {
+    await exchangeAuthCode('some-code');
+    expect(auth.exchangeCodeForSession).toHaveBeenCalledWith('some-code');
+  });
+
+  it('throws a readable error for an invalid or expired link', async () => {
+    auth.exchangeCodeForSession.mockResolvedValue({
+      data: { session: null, user: null },
+      error: { message: 'invalid code' },
+    });
+    auth.getSession.mockResolvedValue({ data: { session: null }, error: null });
+    await expect(exchangeAuthCode('stale-code')).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe('updatePassword', () => {
+  it('updates the password for the recovery session', async () => {
+    await updatePassword('newpass1');
+    expect(auth.updateUser).toHaveBeenCalledWith({ password: 'newpass1' });
+  });
+
+  it('refuses without a session (expired reset link)', async () => {
+    auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
+    await expect(updatePassword('newpass1')).rejects.toBeInstanceOf(UnauthenticatedError);
+    expect(auth.updateUser).not.toHaveBeenCalled();
+  });
+});
+
+describe('changePassword', () => {
+  it('checks the current password before changing it', async () => {
+    await changePassword({ currentPassword: 'secret1', newPassword: 'newpass1' });
+    expect(auth.signInWithPassword).toHaveBeenCalledWith({
+      email: 'ada@example.com',
+      password: 'secret1',
+    });
+    expect(auth.updateUser).toHaveBeenCalledWith({ password: 'newpass1' });
+  });
+
+  it('rejects a wrong current password and changes nothing', async () => {
+    auth.signInWithPassword.mockResolvedValue({
+      data: { user: null, session: null },
+      error: { status: 400, message: 'Invalid login credentials' },
+    });
+    await expect(
+      changePassword({ currentPassword: 'wrongpass', newPassword: 'newpass1' }),
+    ).rejects.toMatchObject({ code: 'invalid_credentials' });
+    expect(auth.updateUser).not.toHaveBeenCalled();
+  });
+
+  it('rejects a new password identical to the current one', async () => {
+    await expect(
+      changePassword({ currentPassword: 'samepass', newPassword: 'samepass' }),
+    ).rejects.toBeInstanceOf(ValidationError);
+    expect(auth.signInWithPassword).not.toHaveBeenCalled();
+  });
+});
+
+describe('requestEmailChange', () => {
+  it('sends the confirmation to the new address', async () => {
+    await requestEmailChange('new@example.com');
+    expect(auth.updateUser).toHaveBeenCalledWith(
+      { email: 'new@example.com' },
+      { emailRedirectTo: 'https://app.example/settings?email_changed=1' },
+    );
+  });
+
+  it('rejects the current email, case-insensitively', async () => {
+    await expect(requestEmailChange('ADA@example.com')).rejects.toMatchObject({
+      code: 'validation_error',
+    });
+    expect(auth.updateUser).not.toHaveBeenCalled();
+  });
+
+  it('requires a signed-in user', async () => {
+    auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
+    await expect(requestEmailChange('new@example.com')).rejects.toBeInstanceOf(UnauthenticatedError);
+  });
+});
+
+describe('resendConfirmationEmail', () => {
+  it('re-sends the sign-up confirmation with the login redirect', async () => {
+    await resendConfirmationEmail('ada@example.com');
+    expect(auth.resend).toHaveBeenCalledWith({
+      type: 'signup',
+      email: 'ada@example.com',
+      options: { emailRedirectTo: 'https://app.example/login?confirmed=1' },
+    });
+  });
+
+  it('reports an already-confirmed email as a validation error', async () => {
+    auth.resend.mockResolvedValue({ data: {}, error: { message: 'Email already confirmed' } });
+    await expect(resendConfirmationEmail('ada@example.com')).rejects.toMatchObject({
+      code: 'validation_error',
+    });
+  });
+});

@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -10,25 +11,47 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useTheme } from 'next-themes';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
-import { getCurrentUser, updateCurrentUser } from '@backend/services/auth.service';
-import { Sun, Moon, Monitor, User as UserIcon, Mail, Layout } from 'lucide-react';
+import {
+  changePassword,
+  exchangeAuthCode,
+  getCurrentUser,
+  requestEmailChange,
+  updateCurrentUser,
+} from '@backend/services/auth.service';
+import { Sun, Moon, Monitor, Mail, Layout, Lock } from 'lucide-react';
 import type { User } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
 import { EmptyState } from '@/components/shared/empty-state';
+import { z } from 'zod';
 
-export default function SettingsPage() {
+const passwordFormSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: z.string().min(6, 'Password must be at least 6 characters'),
+  confirmPassword: z.string(),
+}).refine((data) => data.newPassword === data.confirmPassword, {
+  message: 'Passwords do not match',
+  path: ['confirmPassword'],
+}).refine((data) => data.newPassword !== data.currentPassword, {
+  message: 'New password must be different from the current password',
+  path: ['newPassword'],
+});
+
+function SettingsPageContent() {
   const { theme, setTheme } = useTheme();
   const { version, notifyDataChanged } = useDataRefresh();
+  const searchParams = useSearchParams();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [formData, setFormData] = useState({ name: '', email: '', bio: '' });
+  const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [pwErrors, setPwErrors] = useState<Record<string, string>>({});
+  const [pwSaving, setPwSaving] = useState(false);
+  const [newEmail, setNewEmail] = useState('');
+  const [emailChangeSent, setEmailChangeSent] = useState(false);
+  const [emailChanging, setEmailChanging] = useState(false);
 
-  useEffect(() => {
-    loadUser();
-  }, [version]);
-
-  async function loadUser() {
+  const loadUser = useCallback(async () => {
     try {
       const u = await getCurrentUser();
       if (u) {
@@ -40,7 +63,33 @@ export default function SettingsPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    loadUser();
+  }, [version, loadUser]);
+
+  /* An email-change confirmation link lands here (`?email_changed=1`, with
+     a `?code=` to exchange). Confirming it switches the auth email, and
+     loading the user again syncs the profile row to match. */
+  useEffect(() => {
+    const code = searchParams.get('code');
+    if (searchParams.get('email_changed') !== '1' && !code) return;
+    let active = true;
+    (async () => {
+      try {
+        if (code) await exchangeAuthCode(code);
+        if (!active) return;
+        await loadUser();
+        toast.success('Email updated');
+      } catch {
+        if (active) toast.error('That email confirmation link is invalid or has expired.');
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [searchParams, loadUser]);
 
   async function saveProfile() {
     if (!user) return;
@@ -52,6 +101,46 @@ export default function SettingsPage() {
       setEditing(false);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not update profile');
+    }
+  }
+
+  async function handlePasswordChange() {
+    setPwSaving(true);
+    try {
+      passwordFormSchema.parse(pwForm);
+      setPwErrors({});
+      await changePassword({ currentPassword: pwForm.currentPassword, newPassword: pwForm.newPassword });
+      setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      toast.success('Password changed');
+    } catch (err: any) {
+      if (err.name === 'ZodError') {
+        const fieldErrors: Record<string, string> = {};
+        err.errors.forEach((e: any) => {
+          fieldErrors[e.path[0]] = e.message;
+        });
+        setPwErrors(fieldErrors);
+      } else {
+        toast.error(err instanceof Error ? err.message : 'Could not change your password');
+      }
+    } finally {
+      setPwSaving(false);
+    }
+  }
+
+  async function handleEmailChange() {
+    if (!newEmail.trim()) {
+      toast.error('Enter a new email address');
+      return;
+    }
+    setEmailChanging(true);
+    try {
+      await requestEmailChange(newEmail.trim());
+      setEmailChangeSent(true);
+      toast.success('Confirmation link sent to your new email address.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not change your email');
+    } finally {
+      setEmailChanging(false);
     }
   }
 
@@ -98,7 +187,7 @@ export default function SettingsPage() {
                   <div className="space-y-2">
                     <label className="text-caption font-medium text-foreground">Email</label>
                     <Input type="email" value={formData.email} disabled />
-                    <p className="text-caption text-muted-foreground">Your email address can&apos;t be changed here yet.</p>
+                    <p className="text-caption text-muted-foreground">Change your email in the Account section below.</p>
                   </div>
                   <div className="space-y-2">
                     <label className="text-caption font-medium text-foreground">Biography</label>
@@ -212,17 +301,79 @@ export default function SettingsPage() {
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="space-y-4">
-            <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50 opacity-50 pointer-events-none">
+            <div className="space-y-3 p-3 rounded-lg bg-muted/50">
               <div className="flex items-center gap-3">
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
-                  <UserIcon className="h-4 w-4" aria-hidden />
+                  <Mail className="h-4 w-4" aria-hidden />
+                </div>
+                <div>
+                  <h3 className="text-body font-medium text-foreground">Change email</h3>
+                  <p className="text-caption text-muted-foreground">Current email: {user?.email}</p>
+                </div>
+              </div>
+              {emailChangeSent ? (
+                <p className="text-caption text-muted-foreground">
+                  We sent a confirmation link to {newEmail}. Confirm it to finish changing your email.
+                  <Button variant="link" size="sm" className="px-1" onClick={() => setEmailChangeSent(false)}>
+                    Use a different email
+                  </Button>
+                </p>
+              ) : (
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input
+                    type="email"
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value)}
+                    placeholder="new@example.com"
+                  />
+                  <Button variant="outline" size="sm" onClick={handleEmailChange} disabled={emailChanging}>
+                    {emailChanging ? 'Sending…' : 'Send confirmation link'}
+                  </Button>
+                </div>
+              )}
+            </div>
+            <div className="space-y-3 p-3 rounded-lg bg-muted/50">
+              <div className="flex items-center gap-3">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
+                  <Lock className="h-4 w-4" aria-hidden />
                 </div>
                 <div>
                   <h3 className="text-body font-medium text-foreground">Change password</h3>
                   <p className="text-caption text-muted-foreground">Update your account password.</p>
                 </div>
               </div>
-              <span className="text-caption text-muted-foreground">Coming soon</span>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <div className="space-y-1">
+                  <Input
+                    type="password"
+                    value={pwForm.currentPassword}
+                    onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
+                    placeholder="Current password"
+                  />
+                  {pwErrors.currentPassword && <p className="text-caption text-destructive">{pwErrors.currentPassword}</p>}
+                </div>
+                <div className="space-y-1">
+                  <Input
+                    type="password"
+                    value={pwForm.newPassword}
+                    onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
+                    placeholder="New password"
+                  />
+                  {pwErrors.newPassword && <p className="text-caption text-destructive">{pwErrors.newPassword}</p>}
+                </div>
+                <div className="space-y-1">
+                  <Input
+                    type="password"
+                    value={pwForm.confirmPassword}
+                    onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })}
+                    placeholder="Confirm new password"
+                  />
+                  {pwErrors.confirmPassword && <p className="text-caption text-destructive">{pwErrors.confirmPassword}</p>}
+                </div>
+              </div>
+              <Button variant="outline" size="sm" onClick={handlePasswordChange} disabled={pwSaving}>
+                {pwSaving ? 'Updating…' : 'Update password'}
+              </Button>
             </div>
             <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50 opacity-50 pointer-events-none">
               <div className="flex items-center gap-3">
@@ -240,5 +391,13 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <Suspense fallback={<p className="py-8 text-center text-caption text-muted-foreground">Loading…</p>}>
+      <SettingsPageContent />
+    </Suspense>
   );
 }

@@ -9,7 +9,7 @@ import { getCurrentUser } from '@backend/services/auth.service';
 import { cn } from '@/lib/utils';
 
 const SIDEBAR_STORAGE_KEY = 'pms-sidebar-collapsed';
-const AUTH_PREFIXES = ['/login', '/register', '/forgot-password'];
+const AUTH_PREFIXES = ['/login', '/register', '/forgot-password', '/reset-password'];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();

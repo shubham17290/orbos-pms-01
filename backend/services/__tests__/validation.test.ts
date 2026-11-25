@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ValidationError } from '../../lib/errors';
 import {
+  changePasswordSchema,
   dateSchema,
   goalInputSchema,
   habitInputSchema,
   parseInput,
+  passwordSchema,
   taskInputSchema,
   timeSchema,
   uuidSchema,
@@ -97,6 +99,37 @@ describe('habitInputSchema', () => {
     expect(habitInputSchema.safeParse({ ...base, targetDays: [7] }).success).toBe(false);
     expect(habitInputSchema.safeParse({ ...base, targetDays: [-1] }).success).toBe(false);
     expect(habitInputSchema.safeParse({ ...base, targetDays: [0, 3] }).success).toBe(true);
+  });
+});
+
+describe('passwordSchema', () => {
+  it('accepts a 6+ character password and rejects a short one', () => {
+    expect(passwordSchema.safeParse('secret1').success).toBe(true);
+    expect(passwordSchema.safeParse('short').success).toBe(false);
+    expect(passwordSchema.safeParse('').success).toBe(false);
+  });
+});
+
+describe('changePasswordSchema', () => {
+  it('accepts a new password different from the current one', () => {
+    expect(
+      changePasswordSchema.safeParse({ currentPassword: 'oldpass1', newPassword: 'newpass1' })
+        .success,
+    ).toBe(true);
+  });
+
+  it('rejects a new password identical to the current one or too short', () => {
+    expect(
+      changePasswordSchema.safeParse({ currentPassword: 'samepass', newPassword: 'samepass' })
+        .success,
+    ).toBe(false);
+    expect(
+      changePasswordSchema.safeParse({ currentPassword: 'oldpass1', newPassword: 'tiny' })
+        .success,
+    ).toBe(false);
+    expect(
+      changePasswordSchema.safeParse({ currentPassword: '', newPassword: 'newpass1' }).success,
+    ).toBe(false);
   });
 });
 

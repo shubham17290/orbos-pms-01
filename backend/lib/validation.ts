@@ -250,16 +250,32 @@ export const activityInputSchema = z.object({
 
 export const emailSchema = z.string().trim().email('Use a valid email address').max(254);
 
+export const passwordSchema = z
+  .string()
+  .min(6, 'Password must be at least 6 characters')
+  .max(128, 'Password must be under 128 characters');
+
 export const signUpSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(80),
   email: emailSchema,
-  password: z.string().min(6, 'Password must be at least 6 characters').max(128),
+  password: passwordSchema,
 });
 
 export const signInSchema = z.object({
   email: emailSchema,
   password: z.string().min(1, 'Password is required').max(128),
 });
+
+/** Changing a password while signed in: the new one must differ from the old. */
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Current password is required').max(128),
+    newPassword: passwordSchema,
+  })
+  .refine((v) => v.newPassword !== v.currentPassword, {
+    message: 'New password must be different from the current password',
+    path: ['newPassword'],
+  });
 
 export const profilePatchSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(80).optional(),

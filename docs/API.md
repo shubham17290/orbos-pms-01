@@ -37,6 +37,17 @@ that `NEXT_PUBLIC_*` values are inlined into the JavaScript bundle at build
 time, so they must be present when `next build` runs. Calling any service
 without them throws an `ApiError` with code `configuration_error`.
 
+### Supabase redirect URLs
+
+Auth emails (confirmation, password reset, email change) link back into the
+app at `/login`, `/reset-password`, and `/settings`. Allowlist each one in
+the Supabase dashboard under Authentication -> URL Configuration ->
+Redirect URLs, e.g. `https://your-app.example/login`,
+`https://your-app.example/reset-password`, and
+`https://your-app.example/settings` (plus `http://localhost:3000/*` for
+local development). Without them Supabase refuses to send the link to that
+address.
+
 ### Migrations
 
 Apply the schema from `backend/` with the Supabase CLI:
@@ -67,9 +78,18 @@ Migrations, in order:
   to that user. With no session, services throw `UnauthenticatedError`
   (code `unauthenticated`).
 - The frontend redirects signed-out visitors to `/login` (see
-  `frontend/components/layout/app-shell.tsx`).
+  `frontend/components/layout/app-shell.tsx`). Signed-in visitors to
+  `/login` are sent to `/dashboard`.
 - A `profiles` row is created automatically on first sign-in from the auth
-  record (name from the sign-up form, email from the auth user).
+  record (name from the sign-up form, email from the auth user). The stored
+  email is kept in sync with the auth record, so a confirmed email change
+  shows up in the profile.
+- Auth emails link back into the app and the landing page exchanges the
+  `?code=` for a session: sign-up confirmation lands on `/login`, password
+  reset on `/reset-password` (a form that sets the new password), and email
+  change on `/settings`. Reset links expire after an hour and work once.
+- Sign-up and sign-in return `{ user }` only. The session access token is
+  never returned to callers — `supabase-js` manages the session itself.
 
 ## Errors
 
@@ -118,11 +138,16 @@ ids — a successful return means the change was applied.
 
 | Function | Description |
 |---|---|
-| `signUp({ name, email, password })` | Creates the auth user and profile. Returns `{ user, token }` (the session access token). Throws `email_confirmation_required` when the project requires email confirmation. |
-| `signIn({ email, password })` | Signs in with password. Returns `{ user, token }`. Wrong credentials throw `invalid_credentials`. |
+| `signUp({ name, email, password })` | Creates the auth user and profile. Returns `{ user }`. Throws `email_confirmation_required` when the project requires email confirmation. The confirmation email links to `/login`. |
+| `signIn({ email, password })` | Signs in with password. Returns `{ user }`. Wrong credentials throw `invalid_credentials`; an unconfirmed email throws `email_confirmation_required`. |
 | `getCurrentUser()` | Returns the signed-in user's profile, or `null`. Creates the profile row if it is missing. |
-| `updateCurrentUser(patch)` | Updates the signed-in user's profile (`name`, `bio`, `avatarUrl`, `theme`, `dateFormat`, `timeFormat`, `weekStartsOn`). Returns the updated profile. Email cannot be changed here. |
-| `requestPasswordReset(email)` | Sends a Supabase password-reset email. |
+| `updateCurrentUser(patch)` | Updates the signed-in user's profile (`name`, `bio`, `avatarUrl`, `theme`, `dateFormat`, `timeFormat`, `weekStartsOn`). Returns the updated profile. Email is changed via `requestEmailChange`, below. |
+| `requestPasswordReset(email)` | Sends a Supabase password-reset email linking to `/reset-password`. |
+| `exchangeAuthCode(code)` | Exchanges the `?code=` from an auth email link for a session. Throws a readable error for an invalid or expired link. |
+| `updatePassword(password)` | Sets a new password for the signed-in user (the reset-password page calls this with its recovery session). |
+| `changePassword({ currentPassword, newPassword })` | Changes the signed-in user's password after verifying the current one by re-signing in with it. The new password must differ from the current one. |
+| `requestEmailChange(newEmail)` | Sends a confirmation link to the new address; the auth email only switches once it is confirmed (link lands on `/settings`). |
+| `resendConfirmationEmail(email)` | Re-sends the sign-up confirmation email. |
 | `signOut()` | Signs out the current session. |
 
 ### Tasks service
@@ -240,12 +265,6 @@ network access is needed to run them.
   project was possible while writing this — the project URL and key belong to
   the owner. After merging, set the env vars, run `supabase db push`, and
   smoke-test sign-up, task/goal/habit/routine CRUD, and sign-out.
-- **Password reset landing.** `requestPasswordReset` sends Supabase's reset
-  email, which links back to the project's Site URL. There is no dedicated
-  reset-password page yet; adding one (a form calling
-  `supabase.auth.updateUser({ password })`) is a follow-up.
-- **Email changes.** The settings page does not offer email changes
-  (Supabase handles those as a confirmation flow).
 - **Habits page stubs.** `frontend/app/habits/page.tsx` still contains
   `getHabitEntrySync`/`computeStreakSync` stubs that return empty values, so
   the monthly grid and streak badges do not reflect entries yet. The service
