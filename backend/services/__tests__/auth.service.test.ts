@@ -5,6 +5,7 @@ import { getSupabase } from '../../lib/supabase';
 import {
   changePassword,
   exchangeAuthCode,
+  getAuthUser,
   getCurrentUser,
   requestEmailChange,
   requestPasswordReset,
@@ -14,6 +15,7 @@ import {
   signUp,
   updateCurrentUser,
   updatePassword,
+  verifyEmailLink,
 } from '../auth.service';
 
 vi.mock('../../lib/supabase', () => ({ getSupabase: vi.fn() }));
@@ -137,6 +139,7 @@ const auth = {
   resend: vi.fn(),
   signOut: vi.fn(),
   exchangeCodeForSession: vi.fn(),
+  verifyOtp: vi.fn(),
 };
 
 let tables: Record<string, Row[]>;
@@ -161,6 +164,10 @@ beforeEach(() => {
     data: { session: SESSION, user: AUTH_USER },
     error: null,
   });
+  auth.verifyOtp.mockResolvedValue({
+    data: { session: SESSION, user: AUTH_USER },
+    error: null,
+  });
   vi.mocked(getSupabase).mockReturnValue({
     auth,
     from: (table: string) => new FakeQuery(table, tables),
@@ -169,6 +176,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
+  vi.unstubAllEnvs();
   delete (globalThis as unknown as { window?: unknown }).window;
 });
 
@@ -216,6 +224,28 @@ describe('signUp', () => {
       signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret1' }),
     ).rejects.toThrow(/only sends 2 emails per hour/);
   });
+
+  it('detects an existing account when Supabase hides it behind an empty identities list', async () => {
+    auth.signUp.mockResolvedValue({
+      data: { user: { ...AUTH_USER, identities: [] }, session: null },
+      error: null,
+    });
+    await expect(
+      signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret1' }),
+    ).rejects.toMatchObject({ code: 'account_exists' });
+  });
+
+  it('uses NEXT_PUBLIC_SITE_URL for the confirmation link when configured', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://orb.example/');
+    await signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret1' });
+    expect(auth.signUp).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: expect.objectContaining({
+          emailRedirectTo: 'https://orb.example/login?confirmed=1',
+        }),
+      }),
+    );
+  });
 });
 
 describe('signIn', () => {
@@ -242,6 +272,19 @@ describe('signIn', () => {
     await expect(signIn({ email: 'ada@example.com', password: 'wrongpass' })).rejects.toMatchObject({
       code: 'invalid_credentials',
     });
+  });
+});
+
+describe('getAuthUser', () => {
+  it('returns the auth record without touching the profile table', async () => {
+    const user = await getAuthUser();
+    expect(user).toEqual({ id: USER_ID, email: 'ada@example.com', name: 'Ada' });
+    expect(tables.profiles).toHaveLength(0);
+  });
+
+  it('returns null when there is no valid session', async () => {
+    auth.getUser.mockResolvedValue({ data: { user: null }, error: { message: 'Auth session missing' } });
+    expect(await getAuthUser()).toBeNull();
   });
 });
 
@@ -295,6 +338,26 @@ describe('exchangeAuthCode', () => {
     });
     auth.getSession.mockResolvedValue({ data: { session: null }, error: null });
     await expect(exchangeAuthCode('stale-code')).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe('verifyEmailLink', () => {
+  it('verifies a token_hash link with its type', async () => {
+    await verifyEmailLink('token-hash', 'recovery');
+    expect(auth.verifyOtp).toHaveBeenCalledWith({ token_hash: 'token-hash', type: 'recovery' });
+  });
+
+  it('rejects an unknown link type before calling Supabase', async () => {
+    await expect(verifyEmailLink('token-hash', 'not-a-type')).rejects.toBeInstanceOf(ApiError);
+    expect(auth.verifyOtp).not.toHaveBeenCalled();
+  });
+
+  it('turns a stale token into a readable error', async () => {
+    auth.verifyOtp.mockResolvedValue({
+      data: { session: null, user: null },
+      error: { message: 'Token has expired or is invalid' },
+    });
+    await expect(verifyEmailLink('stale-hash', 'signup')).rejects.toThrow(/invalid or has expired/);
   });
 });
 

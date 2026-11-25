@@ -20,6 +20,31 @@ export interface SignUpInput {
   password: string;
 }
 
+/** The auth record behind a session, without the app profile row. */
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+}
+
+/** Link types Supabase can put in an email-link `type` parameter. */
+export type EmailLinkType =
+  | 'signup'
+  | 'invite'
+  | 'magiclink'
+  | 'recovery'
+  | 'email_change'
+  | 'email';
+
+const EMAIL_LINK_TYPES: EmailLinkType[] = [
+  'signup',
+  'invite',
+  'magiclink',
+  'recovery',
+  'email_change',
+  'email',
+];
+
 export interface SignInInput {
   email: string;
   password: string;
@@ -52,6 +77,11 @@ export interface ProfilePatch {
  * `https://your-app.example/reset-password`.
  */
 function authRedirectUrl(path: string): string | undefined {
+  /* A configured public site URL wins: preview deployments and custom domains
+     then all send links to the canonical host that Supabase has allowlisted.
+     Without it, fall back to the origin the user is browsing. */
+  const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, '');
+  if (configured) return `${configured}${path}`;
   if (typeof window === 'undefined') return undefined;
   return `${window.location.origin}${path}`;
 }
@@ -120,6 +150,15 @@ export async function signUp(input: SignUpInput): Promise<{ user: User }> {
   if (!data.user) {
     throw new ApiError('unknown_error', 'Could not create your account. Please try again.');
   }
+  /* With email confirmation on, Supabase deliberately returns a fake user
+     with no identities (and sends no email) when the address is already
+     registered. Telling the user to "check your inbox" would be a lie. */
+  if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+    throw new ApiError(
+      'account_exists',
+      'An account with this email already exists. Sign in, or reset your password if you have forgotten it.',
+    );
+  }
   if (!data.session) {
     // Email confirmation is enabled on the Supabase project: the account
     // exists, but there is no session until the user confirms via email.
@@ -162,14 +201,34 @@ export async function signIn(input: SignInInput): Promise<{ user: User }> {
   return { user };
 }
 
-export async function getCurrentUser(): Promise<User | null> {
+/**
+ * Returns the signed-in auth record, or null when there is no valid session.
+ *
+ * This deliberately does not touch the `profiles` table: email-link landing
+ * pages use it to decide whether a link produced a session, so a missing
+ * profile (e.g. migrations not applied yet) must not look like an expired
+ * link. Use `getCurrentUser` when the app profile itself is needed.
+ */
+export async function getAuthUser(): Promise<AuthUser | null> {
   const { data, error } = await getSupabase().auth.getUser();
   if (error || !data.user) return null;
   const email = data.user.email ?? '';
-  return ensureProfile(data.user.id, {
-    name: displayNameFromAuth(data.user.user_metadata, email),
+  return {
+    id: data.user.id,
     email,
-  });
+    name: displayNameFromAuth(data.user.user_metadata, email),
+  };
+}
+
+/** Loads (creating if needed) the profile for an already-verified auth user. */
+export async function getProfileForAuthUser(authUser: AuthUser): Promise<User> {
+  return ensureProfile(authUser.id, { name: authUser.name, email: authUser.email });
+}
+
+export async function getCurrentUser(): Promise<User | null> {
+  const authUser = await getAuthUser();
+  if (!authUser) return null;
+  return getProfileForAuthUser(authUser);
 }
 
 export async function updateCurrentUser(patch: ProfilePatch): Promise<User> {
@@ -228,6 +287,31 @@ export async function exchangeAuthCode(code: string): Promise<void> {
     'validation_error',
     'This link is invalid or has expired. Request a new one and try again.',
   );
+}
+
+/**
+ * Verifies a `token_hash` email link (the form Supabase recommends for
+ * custom email templates: `?token_hash=...&type=signup|recovery|...`).
+ * Unlike the PKCE `?code=` flow it carries no browser-bound verifier, so the
+ * link works when opened on a different device or browser.
+ */
+export async function verifyEmailLink(tokenHash: string, type: string): Promise<void> {
+  if (!tokenHash) {
+    throw new ApiError('validation_error', 'This link is missing its token. Request a new one and try again.');
+  }
+  if (!EMAIL_LINK_TYPES.includes(type as EmailLinkType)) {
+    throw new ApiError('validation_error', 'This link is not a recognised email link. Request a new one.');
+  }
+  const { error } = await getSupabase().auth.verifyOtp({
+    token_hash: tokenHash,
+    type: type as EmailLinkType,
+  });
+  if (error) {
+    throw new ApiError(
+      'validation_error',
+      'This link is invalid or has expired. Request a new one and try again.',
+    );
+  }
 }
 
 /**

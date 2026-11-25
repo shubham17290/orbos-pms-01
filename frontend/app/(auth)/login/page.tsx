@@ -7,10 +7,17 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Eye, EyeOff, Mail, Lock } from 'lucide-react';
 import { toast } from 'sonner';
-import { exchangeAuthCode, getCurrentUser, resendConfirmationEmail, signIn } from '@backend/services/auth.service';
+import {
+  exchangeAuthCode,
+  getAuthUser,
+  resendConfirmationEmail,
+  signIn,
+  verifyEmailLink,
+} from '@backend/services/auth.service';
 import { ApiError } from '@backend/lib/errors';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AuthShell } from '@/components/layout/auth-shell';
+import { useResendCooldown } from '@/hooks/use-resend-cooldown';
 import { cn } from '@/lib/utils';
 
 function LoginForm() {
@@ -22,6 +29,7 @@ function LoginForm() {
   const [linkError, setLinkError] = useState<string | null>(null);
   const [needsConfirmation, setNeedsConfirmation] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
+  const resendCooldown = useResendCooldown(60);
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -45,7 +53,16 @@ function LoginForm() {
         window.history.replaceState(null, '', `${url.pathname}${url.search}`);
       } else {
         const code = searchParams.get('code');
-        if (code) {
+        const tokenHash = searchParams.get('token_hash');
+        const linkType = searchParams.get('type');
+        if (tokenHash && linkType) {
+          try {
+            await verifyEmailLink(tokenHash, linkType);
+            if (active) setNotice('Email confirmed — you are signed in.');
+          } catch {
+            if (active) setLinkError('otp_expired');
+          }
+        } else if (code) {
           try {
             await exchangeAuthCode(code);
             if (active) setNotice('Email confirmed — you are signed in.');
@@ -56,7 +73,9 @@ function LoginForm() {
           setNotice('Email confirmed — sign in to continue.');
         }
       }
-      const user = await getCurrentUser().catch(() => null);
+      /* Check the session, not the profile row: a missing profile must not
+         make a valid confirmation link look unusable. */
+      const user = await getAuthUser().catch(() => null);
       if (active && user) router.replace('/dashboard');
     };
     handleLanding();
@@ -93,6 +112,7 @@ function LoginForm() {
     setResending(true);
     try {
       await resendConfirmationEmail(target);
+      resendCooldown.start();
       setLinkError(null);
       toast.success('Fresh confirmation email sent — check your inbox and open the newest one.');
     } catch (err) {
@@ -107,6 +127,7 @@ function LoginForm() {
     setResending(true);
     try {
       await resendConfirmationEmail(needsConfirmation);
+      resendCooldown.start();
       toast.success('Confirmation email sent — check your inbox.');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not resend the confirmation email');
@@ -136,8 +157,18 @@ function LoginForm() {
               than one, open the latest email. Some email apps also open links in advance, which uses them up.
               If this was a password-reset link, use &ldquo;Forgot password?&rdquo; below instead.
             </p>
-            <Button type="button" variant="outline" size="sm" onClick={handleResendLink} disabled={resending}>
-              {resending ? 'Sending…' : 'Resend confirmation email'}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleResendLink}
+              disabled={resending || resendCooldown.coolingDown}
+            >
+              {resending
+                ? 'Sending…'
+                : resendCooldown.coolingDown
+                  ? `Resend in ${resendCooldown.remaining}s`
+                  : 'Resend confirmation email'}
             </Button>
           </div>
         )}
@@ -146,8 +177,18 @@ function LoginForm() {
             <p className="text-caption text-muted-foreground">
               This account is not confirmed yet. We sent a confirmation link to {needsConfirmation}.
             </p>
-            <Button type="button" variant="outline" size="sm" onClick={handleResend} disabled={resending}>
-              {resending ? 'Sending…' : 'Resend confirmation email'}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleResend}
+              disabled={resending || resendCooldown.coolingDown}
+            >
+              {resending
+                ? 'Sending…'
+                : resendCooldown.coolingDown
+                  ? `Resend in ${resendCooldown.remaining}s`
+                  : 'Resend confirmation email'}
             </Button>
           </div>
         )}

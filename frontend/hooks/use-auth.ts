@@ -6,7 +6,8 @@ import { getSupabase } from '@backend/lib/supabase';
 import {
   signUp,
   signIn,
-  getCurrentUser,
+  getAuthUser,
+  getProfileForAuthUser,
   signOut,
 } from '@backend/services/auth.service';
 
@@ -27,8 +28,33 @@ export function useAuth() {
     let active = true;
     const refresh = async () => {
       try {
-        const user = await getCurrentUser();
-        if (active) setState({ user, loading: false, isAuthenticated: !!user });
+        const authUser = await getAuthUser();
+        if (!authUser) {
+          if (active) setState({ user: null, loading: false, isAuthenticated: false });
+          return;
+        }
+        /* The profile row is a convenience; a valid session still counts as
+           signed in when it cannot be loaded (e.g. before migrations run). */
+        let user: User | null = null;
+        try {
+          user = await getProfileForAuthUser(authUser);
+        } catch {
+          user = null;
+        }
+        const resolved: User = user ?? {
+          id: authUser.id,
+          name: authUser.name,
+          email: authUser.email,
+          avatarUrl: null,
+          bio: null,
+          theme: 'system',
+          dateFormat: 'MMM d, yyyy',
+          timeFormat: '12',
+          weekStartsOn: 1,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        if (active) setState({ user: resolved, loading: false, isAuthenticated: true });
       } catch {
         if (active) setState({ user: null, loading: false, isAuthenticated: false });
       }

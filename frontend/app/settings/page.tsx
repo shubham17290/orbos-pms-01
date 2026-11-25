@@ -15,9 +15,11 @@ import { toast } from 'sonner';
 import {
   changePassword,
   exchangeAuthCode,
+  getAuthUser,
   getCurrentUser,
   requestEmailChange,
   updateCurrentUser,
+  verifyEmailLink,
   type ProfilePatch,
 } from '@backend/services/auth.service';
 import { Sun, Moon, Monitor, Mail, Layout, Lock } from 'lucide-react';
@@ -76,12 +78,21 @@ function SettingsPageContent() {
      loading the user again syncs the profile row to match. */
   useEffect(() => {
     const code = searchParams.get('code');
-    if (searchParams.get('email_changed') !== '1' && !code) return;
+    const tokenHash = searchParams.get('token_hash');
+    if (searchParams.get('email_changed') !== '1' && !code && !tokenHash) return;
     let active = true;
     (async () => {
       try {
-        if (code) await exchangeAuthCode(code);
+        if (tokenHash) {
+          await verifyEmailLink(tokenHash, searchParams.get('type') ?? 'email_change');
+        } else if (code) {
+          await exchangeAuthCode(code);
+        }
         if (!active) return;
+        /* The link must have produced a session, but the profile row can lag
+           behind (or be missing); load it best-effort. */
+        const authUser = await getAuthUser();
+        if (!authUser) throw new Error('No session from email link');
         await loadUser();
         toast.success('Email updated');
       } catch {

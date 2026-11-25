@@ -38,7 +38,73 @@ Docker, Vercel, or Netlify:
 ```bash
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+# Canonical origin used in auth email links. Optional locally; set it in
+# production so preview domains never send links to the wrong host.
+NEXT_PUBLIC_SITE_URL=https://your-app.example
 ```
+
+### Email authentication (confirmation, reset, email change)
+
+Supabase's built-in mailer is for testing only: it **only delivers to
+addresses on the project's team** and allows **2 emails per hour for the whole
+project**. Real users need custom SMTP:
+
+1. Create an SMTP account with a provider (Resend, SendGrid, Postmark, AWS SES,
+   Brevo, …) and verify the sending domain.
+2. Configure it in Supabase: **Authentication → Emails → SMTP Settings**, or
+   from this repo with one command:
+
+   ```bash
+   SUPABASE_ACCESS_TOKEN=... \
+   SUPABASE_PROJECT_REF=... \
+   SMTP_HOST=smtp.resend.com SMTP_PORT=465 SMTP_USER=resend SMTP_PASS=... \
+   SMTP_ADMIN_EMAIL=no-reply@auth.example.com SMTP_SENDER_NAME="Orb OS" \
+   SITE_URL=https://your-app.example \
+   AUTH_REDIRECT_URLS=https://your-app.example/login,https://your-app.example/reset-password,https://your-app.example/settings \
+   npm run configure:auth-email
+   ```
+
+   Use `DRY_RUN=1` first to inspect the request. The script never prints the
+   SMTP password or access token. Verify the result with:
+
+   ```bash
+   SUPABASE_ACCESS_TOKEN=... SUPABASE_PROJECT_REF=... npm run check:auth-email
+   ```
+
+3. Add the same redirect URLs under **Authentication → URL Configuration**.
+   Include `http://localhost:3000/login`, `/reset-password`, and `/settings`
+   for local development.
+
+The app explains both built-in-mailer failures (`email rate limit exceeded`
+and `Email address not authorized`) in plain language and offers a resend
+action.
+
+### Reliable email links (optional but recommended)
+
+Supabase's default `{{ .ConfirmationURL }}` is consumed when an email app
+pre-opens the link (Outlook Safe Links and similar scanners), and PKCE `?code=`
+links only work in the browser that started the flow. The app also accepts
+`token_hash` links, which are verified inside the page and work on any device:
+
+- **Confirm signup:** `{{ .SiteURL }}/login?token_hash={{ .TokenHash }}&type=signup`
+- **Reset password:** `{{ .SiteURL }}/reset-password?token_hash={{ .TokenHash }}&type=recovery`
+- **Change email:** `{{ .SiteURL }}/settings?email_changed=1&token_hash={{ .TokenHash }}&type=email_change`
+
+Paste those into **Authentication → Emails → Templates** in the Supabase
+dashboard. Keep `NEXT_PUBLIC_SITE_URL` and the Site URL setting pointed at the
+same host.
+
+### Email auth troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| No email arrives at all | Built-in mailer only sends to project-team addresses | Add the address to the Supabase team, or configure custom SMTP |
+| "email rate limit exceeded" | Built-in mailer allows 2 emails/hour per project | Wait, then configure custom SMTP |
+| "Email address not authorized" | Recipient is not on the project team | Configure custom SMTP |
+| Link says expired on first click | Email scanner pre-opened the single-use link | Switch templates to `token_hash` links |
+| Link opens `localhost` in production | Site URL / redirect allowlist points at localhost | Set `NEXT_PUBLIC_SITE_URL`, Site URL, and redirect URLs to the deployed origin |
+| Link works on one device only | PKCE `?code=` link opened in another browser | Switch templates to `token_hash` links |
+| "Account already exists" on sign-up | The email is registered | Sign in or use Forgot password |
 
 Then apply the database schema. Supabase commands should be run from the
 `backend/` directory:

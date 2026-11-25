@@ -11,6 +11,7 @@ export type ApiErrorCode =
   | 'configuration_error'
   | 'database_error'
   | 'email_confirmation_required'
+  | 'account_exists'
   | 'invalid_credentials'
   | 'unknown_error';
 

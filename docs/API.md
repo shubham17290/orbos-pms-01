@@ -30,12 +30,31 @@ layer in `backend/services/`, imported by the frontend through the
 |---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase anonymous/public API key |
+| `NEXT_PUBLIC_SITE_URL` | Optional canonical origin for auth email links (e.g. `https://your-app.example`). Falls back to `window.location.origin`. |
 
 Set them in `.env.local` (never committed) for local development, and as
 build arguments / runtime environment for Docker, Vercel, or Netlify. Note
 that `NEXT_PUBLIC_*` values are inlined into the JavaScript bundle at build
 time, so they must be present when `next build` runs. Calling any service
 without them throws an `ApiError` with code `configuration_error`.
+
+### Email delivery (required for real users)
+
+Supabase's built-in mailer is a testing service: it **only sends to addresses
+on the project's team** (otherwise `Email address not authorized`) and allows
+**2 messages per hour for the whole project** (`email rate limit exceeded`).
+The services translate both errors into plain language, but delivery to real
+users requires custom SMTP:
+
+- Dashboard: Authentication -> Emails -> SMTP Settings, or
+- CLI: `npm run configure:auth-email` with the environment variables described
+  at the top of `scripts/configure-auth-email.mjs`. It patches the project's
+  auth config through the Supabase Management API (site URL, redirect
+  allowlist, SMTP host/port/user/password/from address). Use `DRY_RUN=1` to
+  inspect the request first.
+
+Providers include Resend, SendGrid, Postmark, AWS SES, and Brevo. Verify the
+sending domain (SPF/DKIM) before relying on it.
 
 ### Supabase redirect URLs
 
@@ -45,8 +64,28 @@ the Supabase dashboard under Authentication -> URL Configuration ->
 Redirect URLs, e.g. `https://your-app.example/login`,
 `https://your-app.example/reset-password`, and
 `https://your-app.example/settings` (plus `http://localhost:3000/*` for
-local development). Without them Supabase refuses to send the link to that
-address.
+local development). Without them Supabase falls back to the project's Site
+URL, which often points somewhere the user is not browsing.
+
+Set `NEXT_PUBLIC_SITE_URL` to the same canonical origin so every email link
+is generated for the host that is allowlisted.
+
+### Reliable email links (`token_hash`)
+
+By default Supabase sends `{{ .ConfirmationURL }}`. An email app that
+pre-opens links (Outlook Safe Links and similar scanners) consumes the
+single-use token before the user clicks, producing `otp_expired`. PKCE
+`?code=` links additionally only work in the browser that started the flow.
+
+The landing pages accept `token_hash` links, which are verified inside the
+page (`verifyOtp`) and therefore work on any device and survive link
+prefetching. Use these templates under Authentication -> Emails -> Templates:
+
+| Template | Link |
+|---|---|
+| Confirm signup | `{{ .SiteURL }}/login?token_hash={{ .TokenHash }}&type=signup` |
+| Reset password | `{{ .SiteURL }}/reset-password?token_hash={{ .TokenHash }}&type=recovery` |
+| Change email | `{{ .SiteURL }}/settings?email_changed=1&token_hash={{ .TokenHash }}&type=email_change` |
 
 Email links are single-use and expire after an hour (Supabase default), and
 each new email invalidates the previous ones. When a link is already used or
@@ -54,10 +93,7 @@ expired, Supabase redirects to the Site URL with
 `#error=access_denied&error_code=otp_expired` in the hash; AppShell carries
 that error to `/login?auth_error=otp_expired` (a plain redirect would drop
 the hash) and the login page shows a banner explaining it with a one-tap
-resend. If links keep expiring on first use, check for an email app that
-pre-opens links (Outlook Safe Links and similar scanners consume the
-single-use token) and, if needed, raise the expiry under Authentication ->
-Settings -> "Email link expiry" in the Supabase dashboard.
+resend. The reset page also reads hash errors directly.
 
 ### Migrations
 
@@ -95,10 +131,15 @@ Migrations, in order:
   record (name from the sign-up form, email from the auth user). The stored
   email is kept in sync with the auth record, so a confirmed email change
   shows up in the profile.
-- Auth emails link back into the app and the landing page exchanges the
-  `?code=` for a session: sign-up confirmation lands on `/login`, password
-  reset on `/reset-password` (a form that sets the new password), and email
-  change on `/settings`. Reset links expire after an hour and work once.
+- Auth emails link back into the app. The landing page completes whichever
+  form the link uses: implicit `#access_token=...` (detected by supabase-js),
+  PKCE `?code=...` (`exchangeCodeForSession`), or `?token_hash=...`
+  (`verifyOtp`). Sign-up confirmation lands on `/login`, password reset on
+  `/reset-password` (a form that sets the new password), and email change on
+  `/settings`. Reset links expire after an hour and work once.
+- A valid session is checked with `getAuthUser()`; the profile row is loaded
+  separately, so a missing/failed `profiles` row never makes a valid email
+  link look expired. `getCurrentUser()` is the profile-aware variant.
 - Sign-up and sign-in return `{ user }` only. The session access token is
   never returned to callers — `supabase-js` manages the session itself.
 
@@ -149,12 +190,14 @@ ids — a successful return means the change was applied.
 
 | Function | Description |
 |---|---|
-| `signUp({ name, email, password })` | Creates the auth user and profile. Returns `{ user }`. Throws `email_confirmation_required` when the project requires email confirmation. The confirmation email links to `/login`. |
+| `signUp({ name, email, password })` | Creates the auth user and profile. Returns `{ user }`. Throws `email_confirmation_required` when the project requires email confirmation, and `account_exists` when the address is already registered (Supabase returns an empty `identities` list and sends no email in that case). The confirmation email links to `/login`. |
 | `signIn({ email, password })` | Signs in with password. Returns `{ user }`. Wrong credentials throw `invalid_credentials`; an unconfirmed email throws `email_confirmation_required`. |
+| `getAuthUser()` | Returns `{ id, email, name }` for a valid session, or `null`. Does not touch the `profiles` table — use it to validate email links and route guards. |
 | `getCurrentUser()` | Returns the signed-in user's profile, or `null`. Creates the profile row if it is missing. |
 | `updateCurrentUser(patch)` | Updates the signed-in user's profile (`name`, `bio`, `avatarUrl`, `theme`, `dateFormat`, `timeFormat`, `weekStartsOn`). Returns the updated profile. Email is changed via `requestEmailChange`, below. |
 | `requestPasswordReset(email)` | Sends a Supabase password-reset email linking to `/reset-password`. |
-| `exchangeAuthCode(code)` | Exchanges the `?code=` from an auth email link for a session. Throws a readable error for an invalid or expired link. |
+| `exchangeAuthCode(code)` | Exchanges the PKCE `?code=` from an auth email link for a session. Throws a readable error for an invalid or expired link. |
+| `verifyEmailLink(tokenHash, type)` | Verifies a `?token_hash=...&type=...` email link (works cross-device and survives link prefetching). Throws a readable error for an invalid or expired link. |
 | `updatePassword(password)` | Sets a new password for the signed-in user (the reset-password page calls this with its recovery session). |
 | `changePassword({ currentPassword, newPassword })` | Changes the signed-in user's password after verifying the current one by re-signing in with it. The new password must differ from the current one. |
 | `requestEmailChange(newEmail)` | Sends a confirmation link to the new address; the auth email only switches once it is confirmed (link lands on `/settings`). |

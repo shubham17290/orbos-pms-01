@@ -11,6 +11,7 @@ import { resendConfirmationEmail, signUp } from '@backend/services/auth.service'
 import { ApiError } from '@backend/lib/errors';
 import { useRouter } from 'next/navigation';
 import { AuthShell } from '@/components/layout/auth-shell';
+import { useResendCooldown } from '@/hooks/use-resend-cooldown';
 import { z } from 'zod';
 
 const registerSchema = z.object({
@@ -29,7 +30,9 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirmationSent, setConfirmationSent] = useState(false);
+  const [accountExists, setAccountExists] = useState(false);
   const [resending, setResending] = useState(false);
+  const resendCooldown = useResendCooldown(60);
   const router = useRouter();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -50,6 +53,10 @@ export default function RegisterPage() {
         setConfirmationSent(true);
         return;
       }
+      if (err instanceof ApiError && err.code === 'account_exists') {
+        setAccountExists(true);
+        return;
+      }
       if (err.name === 'ZodError') {
         const fieldErrors: Record<string, string> = {};
         err.errors.forEach((e: any) => {
@@ -68,6 +75,7 @@ export default function RegisterPage() {
     setResending(true);
     try {
       await resendConfirmationEmail(formData.email);
+      resendCooldown.start();
       toast.success('Confirmation email sent again — check your inbox.');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not resend the confirmation email');
@@ -85,7 +93,26 @@ export default function RegisterPage() {
           <CardDescription>Join your personal management system.</CardDescription>
         </CardHeader>
         <CardContent>
-          {confirmationSent ? (
+          {accountExists ? (
+            <div className="text-center py-8">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-border bg-secondary text-foreground">
+                <User className="h-6 w-6" aria-hidden />
+              </div>
+              <h3 className="text-body font-medium text-foreground">Account already exists</h3>
+              <p className="text-caption text-muted-foreground">
+                An account with {formData.email} already exists. Sign in, or reset your password if you have
+                forgotten it.
+              </p>
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-center">
+                <Button asChild>
+                  <Link href="/login">Sign in</Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href="/forgot-password">Reset password</Link>
+                </Button>
+              </div>
+            </div>
+          ) : confirmationSent ? (
             <div className="text-center py-8">
               <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-border bg-secondary text-foreground">
                 <Mail className="h-6 w-6" aria-hidden />
@@ -94,8 +121,19 @@ export default function RegisterPage() {
               <p className="text-caption text-muted-foreground">
                 We sent a confirmation link to {formData.email}. Confirm your account, then sign in.
               </p>
-              <Button type="button" variant="outline" size="sm" className="mt-4" onClick={handleResend} disabled={resending}>
-                {resending ? 'Sending…' : 'Resend confirmation email'}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="mt-4"
+                onClick={handleResend}
+                disabled={resending || resendCooldown.coolingDown}
+              >
+                {resending
+                  ? 'Sending…'
+                  : resendCooldown.coolingDown
+                    ? `Resend in ${resendCooldown.remaining}s`
+                    : 'Resend confirmation email'}
               </Button>
             </div>
           ) : (

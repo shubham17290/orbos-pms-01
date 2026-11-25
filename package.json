@@ -8,7 +8,9 @@
     "start": "cd frontend && next start",
     "lint": "cd frontend && next lint",
     "typecheck": "tsc --noEmit -p frontend/tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:auth-email": "node scripts/check-auth-email.mjs",
+    "configure:auth-email": "node scripts/configure-auth-email.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

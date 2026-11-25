@@ -8,7 +8,12 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Eye, EyeOff, Lock } from 'lucide-react';
 import { toast } from 'sonner';
-import { exchangeAuthCode, getCurrentUser, updatePassword } from '@backend/services/auth.service';
+import {
+  exchangeAuthCode,
+  getAuthUser,
+  updatePassword,
+  verifyEmailLink,
+} from '@backend/services/auth.service';
 import { AuthShell } from '@/components/layout/auth-shell';
 import { z } from 'zod';
 
@@ -38,9 +43,25 @@ function ResetPasswordForm() {
     let active = true;
     const establishSession = async () => {
       try {
-        const code = searchParams.get('code');
-        if (code) await exchangeAuthCode(code);
-        const user = await getCurrentUser();
+        /* Supabase reports a dead link in the hash (implicit flow) or as
+           `?error=...`; there is no session to establish in that case. */
+        const hashParams = new URLSearchParams(window.location.hash.slice(1));
+        const linkError = hashParams.get('error_code') ?? hashParams.get('error');
+        if (linkError) {
+          if (active) setStatus('invalid');
+          return;
+        }
+        const tokenHash = searchParams.get('token_hash');
+        const linkType = searchParams.get('type') ?? 'recovery';
+        if (tokenHash) {
+          await verifyEmailLink(tokenHash, linkType);
+        } else {
+          const code = searchParams.get('code');
+          if (code) await exchangeAuthCode(code);
+        }
+        /* A valid recovery link only needs a session; the profile row is
+           irrelevant here and may not exist yet. */
+        const user = await getAuthUser();
         if (!active) return;
         setStatus(user ? 'ready' : 'invalid');
       } catch {
