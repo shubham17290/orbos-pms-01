@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Eye, EyeOff, Mail, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import { exchangeAuthCode, getCurrentUser, resendConfirmationEmail, signIn } from '@backend/services/auth.service';
+import { parseAuthLinkError, stripAuthLinkError } from '@/lib/auth-links';
 import { ApiError } from '@backend/lib/errors';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AuthShell } from '@/components/layout/auth-shell';
@@ -35,14 +36,10 @@ function LoginForm() {
   useEffect(() => {
     let active = true;
     const handleLanding = async () => {
-      const hashParams = new URLSearchParams(window.location.hash.slice(1));
-      const errorCode = hashParams.get('error_code') ?? hashParams.get('error') ?? searchParams.get('auth_error');
+      const errorCode = parseAuthLinkError(window.location.href);
       if (errorCode) {
         if (active) setLinkError(errorCode);
-        const url = new URL(window.location.href);
-        url.hash = '';
-        url.searchParams.delete('auth_error');
-        window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+        window.history.replaceState(null, '', stripAuthLinkError(window.location.href));
       } else {
         const code = searchParams.get('code');
         if (code) {

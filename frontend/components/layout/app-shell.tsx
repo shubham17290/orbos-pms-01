@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Header } from '@/components/layout/header';
 import { SidebarContent } from '@/components/layout/sidebar';
 import { getCurrentUser } from '@backend/services/auth.service';
+import { loginErrorTarget, parseAuthLinkError, stripAuthLinkError } from '@/lib/auth-links';
 import { setDatePreferences } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 
@@ -41,11 +42,8 @@ export function AppShell({ children }: { children: ReactNode }) {
        vanished silently and the user just saw the login form. Carry it to
        /login as a query param so the login page can explain it and offer a
        fresh link. */
-    const hashParams = new URLSearchParams(window.location.hash.slice(1));
-    const linkErrorCode = hashParams.get('error_code') ?? hashParams.get('error');
-    const loginTarget = linkErrorCode
-      ? `/login?auth_error=${encodeURIComponent(linkErrorCode)}`
-      : '/login';
+    const linkErrorCode = parseAuthLinkError(window.location.href);
+    const loginTarget = linkErrorCode ? loginErrorTarget(linkErrorCode) : '/login';
     getCurrentUser()
       .then((user) => {
         if (!active) return;
@@ -56,7 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             /* Already signed in and clicked a stale link: nothing to do but
                say so, and strip the hash so it doesn't linger in the URL. */
             toast.error('That email link has expired or was already used. Request a fresh one if you need it.');
-            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+            window.history.replaceState(null, '', stripAuthLinkError(window.location.href));
           }
           /* Apply the saved preferences once per session: the theme and the
              date/time formats the user chose in Settings. Applied once so a
