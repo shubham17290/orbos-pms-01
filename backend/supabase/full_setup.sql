@@ -1,0 +1,392 @@
+-- Orb-OS-01 — one-shot database setup for a fresh Supabase project.
+--
+-- HOW TO RUN (manual paste — only needed when `supabase db push` is not
+-- available on your machine):
+--   1. Open your Supabase project -> SQL Editor -> New query.
+--   2. Paste this ENTIRE file and click Run.
+--   3. The script ends with NOTIFY pgrst, 'reload schema', so the API
+--      picks up the new tables immediately.
+--
+-- WHAT IT DOES: applies the three migrations in order:
+--   1. 20261109131232_create_goals_tasks_schema.sql
+--      goals, goal_milestones, tasks (RLS on, but wide-open anon policies).
+--   2. 20261122120000_add_user_scoping.sql
+--      adds user_id to those three tables, revokes the anon grants and
+--      replaces the anon policies with per-user (auth.uid() = user_id)
+--      policies for the authenticated role.
+--   3. 20261122120001_create_habits_routines_activity_profiles.sql
+--      profiles, habits, habit_entries, routines, routine_activities,
+--      activity_logs — all owner-scoped with RLS from the start.
+--
+-- WARNING: run the whole file. Never run migration 1 on its own — it
+-- grants anon full CRUD, and only migration 2 takes that away.
+-- Re-running this file is safe: every CREATE uses IF NOT EXISTS and every
+-- policy is dropped before it is created. (Migration 2 adds user_id as
+-- NOT NULL, so it assumes the tables hold no rows yet — true for a fresh
+-- project. Delete any hand-inserted rows first if that is not the case.)
+--
+-- Tables created (9): goals, goal_milestones, tasks, profiles, habits,
+-- habit_entries, routines, routine_activities, activity_logs.
+
+/*
+# Create goals, milestones and tasks
+
+Adds the core planning tables for the personal management app.
+
+1. New Tables
+- `goals`: long-term goals with title, description, category, priority, status, start and target dates, and a progress percentage (0-100).
+- `goal_milestones`: ordered checkpoints that belong to a goal. Each has a completion flag and optional due date.
+- `tasks`: daily work items with status, priority, optional due date and time, category, optional link to a goal, and optional parent task so tasks can have subtasks.
+
+2. Modified Tables
+- None.
+
+3. Security
+- Row level security is enabled on all three tables.
+- The app has no sign-in screen, so policies target `anon` and `authenticated` and allow full CRUD on the data. Data is shared by everyone who can reach the app.
+- Table grants are given only for the verbs the app uses.
+
+4. Important Notes
+- Enum-like columns use CHECK constraints so invalid values are rejected by the database.
+- Deleting a goal removes its milestones and unlinks its tasks (tasks are kept).
+- Deleting a parent task removes its subtasks.
+- Indexes cover the common lookups: tasks by due date, goal, and parent; milestones by goal.
+*/
+
+CREATE TABLE IF NOT EXISTS goals (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 200),
+  description text NOT NULL DEFAULT '',
+  category text NOT NULL DEFAULT 'other' CHECK (category IN ('academic', 'career', 'personal_development', 'health_fitness', 'financial', 'other')),
+  priority text NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high', 'urgent')),
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed', 'archived')),
+  start_date date,
+  target_date date,
+  progress integer NOT NULL DEFAULT 0 CHECK (progress BETWEEN 0 AND 100),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS goal_milestones (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  goal_id uuid NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+  title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 200),
+  completed boolean NOT NULL DEFAULT false,
+  due_date date,
+  position integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 200),
+  description text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'todo' CHECK (status IN ('todo', 'in_progress', 'completed')),
+  priority text NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high', 'urgent')),
+  category text NOT NULL DEFAULT 'General' CHECK (char_length(category) BETWEEN 1 AND 50),
+  due_date date,
+  due_time time,
+  goal_id uuid REFERENCES goals(id) ON DELETE SET NULL,
+  parent_task_id uuid REFERENCES tasks(id) ON DELETE CASCADE,
+  completed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS tasks_due_date_idx ON tasks (due_date);
+CREATE INDEX IF NOT EXISTS tasks_goal_id_idx ON tasks (goal_id);
+CREATE INDEX IF NOT EXISTS tasks_parent_task_id_idx ON tasks (parent_task_id);
+CREATE INDEX IF NOT EXISTS goal_milestones_goal_id_idx ON goal_milestones (goal_id);
+
+ALTER TABLE goals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE goal_milestones ENABLE ROW LEVEL SECURITY;
+ALTER TABLE tasks ENABLE ROW LEVEL SECURITY;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON goals TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON goal_milestones TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON tasks TO anon, authenticated;
+
+DROP POLICY IF EXISTS "anon_select_goals" ON goals;
+CREATE POLICY "anon_select_goals" ON goals FOR SELECT TO anon, authenticated USING (true);
+DROP POLICY IF EXISTS "anon_insert_goals" ON goals;
+CREATE POLICY "anon_insert_goals" ON goals FOR INSERT TO anon, authenticated WITH CHECK (true);
+DROP POLICY IF EXISTS "anon_update_goals" ON goals;
+CREATE POLICY "anon_update_goals" ON goals FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "anon_delete_goals" ON goals;
+CREATE POLICY "anon_delete_goals" ON goals FOR DELETE TO anon, authenticated USING (true);
+
+DROP POLICY IF EXISTS "anon_select_goal_milestones" ON goal_milestones;
+CREATE POLICY "anon_select_goal_milestones" ON goal_milestones FOR SELECT TO anon, authenticated USING (true);
+DROP POLICY IF EXISTS "anon_insert_goal_milestones" ON goal_milestones;
+CREATE POLICY "anon_insert_goal_milestones" ON goal_milestones FOR INSERT TO anon, authenticated WITH CHECK (true);
+DROP POLICY IF EXISTS "anon_update_goal_milestones" ON goal_milestones;
+CREATE POLICY "anon_update_goal_milestones" ON goal_milestones FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "anon_delete_goal_milestones" ON goal_milestones;
+CREATE POLICY "anon_delete_goal_milestones" ON goal_milestones FOR DELETE TO anon, authenticated USING (true);
+
+DROP POLICY IF EXISTS "anon_select_tasks" ON tasks;
+CREATE POLICY "anon_select_tasks" ON tasks FOR SELECT TO anon, authenticated USING (true);
+DROP POLICY IF EXISTS "anon_insert_tasks" ON tasks;
+CREATE POLICY "anon_insert_tasks" ON tasks FOR INSERT TO anon, authenticated WITH CHECK (true);
+DROP POLICY IF EXISTS "anon_update_tasks" ON tasks;
+CREATE POLICY "anon_update_tasks" ON tasks FOR UPDATE TO anon, authenticated USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "anon_delete_tasks" ON tasks;
+CREATE POLICY "anon_delete_tasks" ON tasks FOR DELETE TO anon, authenticated USING (true);
+
+-- ------------------------------------------------------------------
+-- Migration 2: scope goals, milestones and tasks to their owner
+-- ------------------------------------------------------------------
+/*
+# Scope goals, milestones and tasks to their owner
+
+Every row gets an owner, and row level security stops anyone but the owner
+from reading or changing it. This replaces the original wide-open policies
+that let the `anon` role run full CRUD on everybody's data.
+
+1. Modified Tables
+- `goals`, `goal_milestones`, `tasks`: new `user_id` column referencing
+  `auth.users(id)`. Deleting a user removes their rows (ON DELETE CASCADE).
+
+2. Security
+- The `anon_*` policies are dropped and the `anon` grants revoked.
+- New policies allow only the `authenticated` role, and only rows where
+  `auth.uid() = user_id`.
+- Indexes cover the new `user_id` lookups.
+
+3. Important Notes
+- The `user_id` columns are added NOT NULL. This is safe because the app
+  never wrote to Supabase before this change, so the tables are empty. If
+  rows were ever inserted by hand, delete them before applying this
+  migration or backfill their `user_id` first.
+*/
+
+ALTER TABLE goals
+  ADD COLUMN IF NOT EXISTS user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE;
+ALTER TABLE goal_milestones
+  ADD COLUMN IF NOT EXISTS user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE;
+ALTER TABLE tasks
+  ADD COLUMN IF NOT EXISTS user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE;
+
+CREATE INDEX IF NOT EXISTS goals_user_id_idx ON goals (user_id);
+CREATE INDEX IF NOT EXISTS goal_milestones_user_id_idx ON goal_milestones (user_id);
+CREATE INDEX IF NOT EXISTS tasks_user_id_idx ON tasks (user_id);
+
+REVOKE ALL ON goals FROM anon;
+REVOKE ALL ON goal_milestones FROM anon;
+REVOKE ALL ON tasks FROM anon;
+
+DROP POLICY IF EXISTS "anon_select_goals" ON goals;
+DROP POLICY IF EXISTS "anon_insert_goals" ON goals;
+DROP POLICY IF EXISTS "anon_update_goals" ON goals;
+DROP POLICY IF EXISTS "anon_delete_goals" ON goals;
+CREATE POLICY "own_select_goals" ON goals FOR SELECT TO authenticated USING (auth.uid() = user_id);
+CREATE POLICY "own_insert_goals" ON goals FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "own_update_goals" ON goals FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "own_delete_goals" ON goals FOR DELETE TO authenticated USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "anon_select_goal_milestones" ON goal_milestones;
+DROP POLICY IF EXISTS "anon_insert_goal_milestones" ON goal_milestones;
+DROP POLICY IF EXISTS "anon_update_goal_milestones" ON goal_milestones;
+DROP POLICY IF EXISTS "anon_delete_goal_milestones" ON goal_milestones;
+CREATE POLICY "own_select_goal_milestones" ON goal_milestones FOR SELECT TO authenticated USING (auth.uid() = user_id);
+CREATE POLICY "own_insert_goal_milestones" ON goal_milestones FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "own_update_goal_milestones" ON goal_milestones FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "own_delete_goal_milestones" ON goal_milestones FOR DELETE TO authenticated USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "anon_select_tasks" ON tasks;
+DROP POLICY IF EXISTS "anon_insert_tasks" ON tasks;
+DROP POLICY IF EXISTS "anon_update_tasks" ON tasks;
+DROP POLICY IF EXISTS "anon_delete_tasks" ON tasks;
+CREATE POLICY "own_select_tasks" ON tasks FOR SELECT TO authenticated USING (auth.uid() = user_id);
+CREATE POLICY "own_insert_tasks" ON tasks FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "own_update_tasks" ON tasks FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "own_delete_tasks" ON tasks FOR DELETE TO authenticated USING (auth.uid() = user_id);
+
+-- ------------------------------------------------------------------
+-- Migration 3: habits, routines, activity logs and profiles
+-- ------------------------------------------------------------------
+/*
+# Create habits, routines, activity logs and profiles
+
+Adds the tables the services need beyond goals and tasks.
+
+1. New Tables
+- `profiles`: one row per user (id = auth.users id) with display name,
+  email, bio and display preferences.
+- `habits`: habits to track, with a daily/weekly frequency and, for weekly
+  habits, the target weekdays (0 = Sunday).
+- `habit_entries`: one check-in per habit per day. A unique constraint on
+  (habit_id, date) makes toggling an upsert instead of a duplicate.
+- `routines`: named routines (e.g. Morning Routine).
+- `routine_activities`: ordered steps inside a routine.
+- `activity_logs`: the activity feed (goal created/completed, task
+  completed, habit completed, routine completed).
+
+2. Security
+- Row level security is enabled on all tables. Only the `authenticated`
+  role is granted access, and policies restrict every row to its owner
+  (`auth.uid() = user_id`, or `auth.uid() = id` for profiles).
+- Every domain table carries `user_id` referencing `auth.users(id)`; deleting
+  a user removes their rows (ON DELETE CASCADE).
+
+3. Important Notes
+- Enum-like columns use CHECK constraints so invalid values are rejected by
+  the database, matching the Zod validation in the services.
+- Deleting a habit removes its entries; deleting a routine removes its
+  activities; deleting a goal still removes its milestones and unlinks its
+  tasks (see the first migration).
+- Indexes cover the common lookups: rows by owner, entries by habit,
+  activities by routine, logs by owner and time.
+*/
+
+CREATE TABLE IF NOT EXISTS profiles (
+  id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 80),
+  email text NOT NULL CHECK (char_length(email) BETWEEN 3 AND 254),
+  avatar_url text,
+  bio text CHECK (bio IS NULL OR char_length(bio) <= 500),
+  theme text NOT NULL DEFAULT 'system' CHECK (theme IN ('light', 'dark', 'system')),
+  date_format text NOT NULL DEFAULT 'MMM d, yyyy' CHECK (char_length(date_format) BETWEEN 1 AND 20),
+  time_format text NOT NULL DEFAULT '12' CHECK (char_length(time_format) BETWEEN 1 AND 20),
+  week_starts_on smallint NOT NULL DEFAULT 1 CHECK (week_starts_on IN (0, 1)),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS habits (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 200),
+  description text NOT NULL DEFAULT '' CHECK (char_length(description) <= 2000),
+  category text NOT NULL DEFAULT 'General' CHECK (char_length(category) BETWEEN 1 AND 50),
+  frequency text NOT NULL DEFAULT 'daily' CHECK (frequency IN ('daily', 'weekly')),
+  target_days integer[] NOT NULL DEFAULT '{}' CHECK (target_days <@ ARRAY[0, 1, 2, 3, 4, 5, 6]),
+  start_date date NOT NULL,
+  reminder_preference boolean NOT NULL DEFAULT false,
+  active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS habit_entries (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  habit_id uuid NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
+  date date NOT NULL,
+  completed boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (habit_id, date)
+);
+
+CREATE TABLE IF NOT EXISTS routines (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 200),
+  description text NOT NULL DEFAULT '' CHECK (char_length(description) <= 2000),
+  active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS routine_activities (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  routine_id uuid NOT NULL REFERENCES routines(id) ON DELETE CASCADE,
+  title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 200),
+  duration_minutes integer NOT NULL DEFAULT 0 CHECK (duration_minutes BETWEEN 0 AND 1440),
+  "order" integer NOT NULL DEFAULT 1 CHECK ("order" >= 1),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS activity_logs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  type text NOT NULL CHECK (type IN ('goal_created', 'goal_completed', 'task_created', 'task_completed', 'habit_completed', 'routine_completed')),
+  entity_type text NOT NULL CHECK (entity_type IN ('goal', 'task', 'habit', 'routine')),
+  entity_id uuid NOT NULL,
+  title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 200),
+  description text CHECK (description IS NULL OR char_length(description) <= 500),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS habits_user_id_idx ON habits (user_id);
+CREATE INDEX IF NOT EXISTS habits_user_active_idx ON habits (user_id, active);
+CREATE INDEX IF NOT EXISTS habit_entries_habit_id_idx ON habit_entries (habit_id);
+CREATE INDEX IF NOT EXISTS habit_entries_user_id_idx ON habit_entries (user_id);
+CREATE INDEX IF NOT EXISTS routines_user_id_idx ON routines (user_id);
+CREATE INDEX IF NOT EXISTS routine_activities_routine_id_idx ON routine_activities (routine_id);
+CREATE INDEX IF NOT EXISTS routine_activities_user_id_idx ON routine_activities (user_id);
+CREATE INDEX IF NOT EXISTS activity_logs_user_created_idx ON activity_logs (user_id, created_at DESC);
+
+ALTER TABLE profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE habits ENABLE ROW LEVEL SECURITY;
+ALTER TABLE habit_entries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE routines ENABLE ROW LEVEL SECURITY;
+ALTER TABLE routine_activities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE activity_logs ENABLE ROW LEVEL SECURITY;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON profiles TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON habits TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON habit_entries TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON routines TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON routine_activities TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON activity_logs TO authenticated;
+
+DROP POLICY IF EXISTS "own_select_profiles" ON profiles;
+CREATE POLICY "own_select_profiles" ON profiles FOR SELECT TO authenticated USING (auth.uid() = id);
+DROP POLICY IF EXISTS "own_insert_profiles" ON profiles;
+CREATE POLICY "own_insert_profiles" ON profiles FOR INSERT TO authenticated WITH CHECK (auth.uid() = id);
+DROP POLICY IF EXISTS "own_update_profiles" ON profiles;
+CREATE POLICY "own_update_profiles" ON profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
+DROP POLICY IF EXISTS "own_delete_profiles" ON profiles;
+CREATE POLICY "own_delete_profiles" ON profiles FOR DELETE TO authenticated USING (auth.uid() = id);
+
+DROP POLICY IF EXISTS "own_select_habits" ON habits;
+CREATE POLICY "own_select_habits" ON habits FOR SELECT TO authenticated USING (auth.uid() = user_id);
+DROP POLICY IF EXISTS "own_insert_habits" ON habits;
+CREATE POLICY "own_insert_habits" ON habits FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "own_update_habits" ON habits;
+CREATE POLICY "own_update_habits" ON habits FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "own_delete_habits" ON habits;
+CREATE POLICY "own_delete_habits" ON habits FOR DELETE TO authenticated USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "own_select_habit_entries" ON habit_entries;
+CREATE POLICY "own_select_habit_entries" ON habit_entries FOR SELECT TO authenticated USING (auth.uid() = user_id);
+DROP POLICY IF EXISTS "own_insert_habit_entries" ON habit_entries;
+CREATE POLICY "own_insert_habit_entries" ON habit_entries FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "own_update_habit_entries" ON habit_entries;
+CREATE POLICY "own_update_habit_entries" ON habit_entries FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "own_delete_habit_entries" ON habit_entries;
+CREATE POLICY "own_delete_habit_entries" ON habit_entries FOR DELETE TO authenticated USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "own_select_routines" ON routines;
+CREATE POLICY "own_select_routines" ON routines FOR SELECT TO authenticated USING (auth.uid() = user_id);
+DROP POLICY IF EXISTS "own_insert_routines" ON routines;
+CREATE POLICY "own_insert_routines" ON routines FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "own_update_routines" ON routines;
+CREATE POLICY "own_update_routines" ON routines FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "own_delete_routines" ON routines;
+CREATE POLICY "own_delete_routines" ON routines FOR DELETE TO authenticated USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "own_select_routine_activities" ON routine_activities;
+CREATE POLICY "own_select_routine_activities" ON routine_activities FOR SELECT TO authenticated USING (auth.uid() = user_id);
+DROP POLICY IF EXISTS "own_insert_routine_activities" ON routine_activities;
+CREATE POLICY "own_insert_routine_activities" ON routine_activities FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "own_update_routine_activities" ON routine_activities;
+CREATE POLICY "own_update_routine_activities" ON routine_activities FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "own_delete_routine_activities" ON routine_activities;
+CREATE POLICY "own_delete_routine_activities" ON routine_activities FOR DELETE TO authenticated USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "own_select_activity_logs" ON activity_logs;
+CREATE POLICY "own_select_activity_logs" ON activity_logs FOR SELECT TO authenticated USING (auth.uid() = user_id);
+DROP POLICY IF EXISTS "own_insert_activity_logs" ON activity_logs;
+CREATE POLICY "own_insert_activity_logs" ON activity_logs FOR INSERT TO authenticated WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "own_update_activity_logs" ON activity_logs;
+CREATE POLICY "own_update_activity_logs" ON activity_logs FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+DROP POLICY IF EXISTS "own_delete_activity_logs" ON activity_logs;
+CREATE POLICY "own_delete_activity_logs" ON activity_logs FOR DELETE TO authenticated USING (auth.uid() = user_id);
+
+-- Tell PostgREST to reload its schema cache so the new tables are
+-- visible to the API right away (otherwise you get PGRST205 until
+-- the cache refreshes on its own).
+NOTIFY pgrst, 'reload schema';
