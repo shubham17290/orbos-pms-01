@@ -45,8 +45,8 @@ export default function ForgotPasswordPage() {
               </div>
               <h3 className="text-body font-medium text-foreground">Check your email</h3>
               <p className="text-caption text-muted-foreground">
-                We sent a password reset link to {email}. Follow the instructions to set a new password.
-                Reset links expire after an hour and can only be used once.
+                If an account exists for {email}, a reset link is on its way. Follow the instructions in the
+                email to set a new password. Reset links expire after an hour and can only be used once.
               </p>
             </div>
           ) : (

@@ -242,6 +242,20 @@ export async function updatePassword(password: string): Promise<void> {
   }
   const { error } = await getSupabase().auth.updateUser({ password: value });
   if (error) throw toApiError(error);
+  await revokeOtherSessions();
+}
+
+/**
+ * Best-effort: after a password change, sign out every other session so the
+ * old password stops working everywhere, not just on this device. Never
+ * fails the password change itself.
+ */
+async function revokeOtherSessions(): Promise<void> {
+  try {
+    await getSupabase().auth.signOut({ scope: 'others' });
+  } catch {
+    // Revocation is best-effort; the password is already changed.
+  }
 }
 
 /**
@@ -266,6 +280,7 @@ export async function changePassword(input: ChangePasswordInput): Promise<void> 
   }
   const { error } = await getSupabase().auth.updateUser({ password: values.newPassword });
   if (error) throw toApiError(error);
+  await revokeOtherSessions();
 }
 
 /**

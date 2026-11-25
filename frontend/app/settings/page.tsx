@@ -28,7 +28,7 @@ import { z } from 'zod';
 
 const passwordFormSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required'),
-  newPassword: z.string().min(6, 'Password must be at least 6 characters'),
+  newPassword: z.string().min(8, 'Password must be at least 8 characters'),
   confirmPassword: z.string(),
 }).refine((data) => data.newPassword === data.confirmPassword, {
   message: 'Passwords do not match',
@@ -52,6 +52,7 @@ function SettingsPageContent() {
   const [newEmail, setNewEmail] = useState('');
   const [emailChangeSent, setEmailChangeSent] = useState(false);
   const [emailChanging, setEmailChanging] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
 
   const loadUser = useCallback(async () => {
     try {
@@ -116,7 +117,8 @@ function SettingsPageContent() {
   }
 
   async function saveProfile() {
-    if (!user) return;
+    if (!user || profileSaving) return;
+    setProfileSaving(true);
     try {
       const updated = await updateCurrentUser({ name: formData.name, bio: formData.bio });
       setUser(updated);
@@ -125,6 +127,8 @@ function SettingsPageContent() {
       setEditing(false);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not update profile');
+    } finally {
+      setProfileSaving(false);
     }
   }
 
@@ -152,13 +156,22 @@ function SettingsPageContent() {
   }
 
   async function handleEmailChange() {
-    if (!newEmail.trim()) {
+    const address = newEmail.trim();
+    if (!address) {
       toast.error('Enter a new email address');
+      return;
+    }
+    if (!z.string().email().safeParse(address).success) {
+      toast.error('Enter a valid email address');
+      return;
+    }
+    if (user?.email && address.toLowerCase() === user.email.toLowerCase()) {
+      toast.error('That is already your email address.');
       return;
     }
     setEmailChanging(true);
     try {
-      await requestEmailChange(newEmail.trim());
+      await requestEmailChange(address);
       setEmailChangeSent(true);
       toast.success('Confirmation link sent to your new email address.');
     } catch (err) {
@@ -219,7 +232,9 @@ function SettingsPageContent() {
                   </div>
                   <div className="flex gap-2">
                     <Button variant="outline" onClick={() => { setEditing(false); loadUser(); }} size="sm">Cancel</Button>
-                    <Button onClick={saveProfile} size="sm">Save changes</Button>
+                    <Button onClick={saveProfile} size="sm" disabled={profileSaving}>
+                      {profileSaving ? 'Saving…' : 'Save changes'}
+                    </Button>
                   </div>
                 </div>
               ) : (
