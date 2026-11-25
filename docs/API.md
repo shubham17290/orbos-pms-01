@@ -265,10 +265,18 @@ network access is needed to run them.
   project was possible while writing this — the project URL and key belong to
   the owner. After merging, set the env vars, run `supabase db push`, and
   smoke-test sign-up, task/goal/habit/routine CRUD, and sign-out.
-- **Habits page stubs.** `frontend/app/habits/page.tsx` still contains
-  `getHabitEntrySync`/`computeStreakSync` stubs that return empty values, so
-  the monthly grid and streak badges do not reflect entries yet. The service
-  layer (`fetchHabitEntries`, `computeStreak`) is complete; wiring the page
-  to load entries is a follow-up.
+- **Habits wired end to end.** The habits page loads each habit's entries
+  (`fetchHabitEntries`) and computes frequency-aware streaks
+  (`computeStreak`) when the page loads, so the monthly grid, today's
+  check-in, and the streak badges all reflect real entries; the dashboard's
+  "Today's Habits" card loads today's entry per habit the same way. Habit,
+  task, goal, and routine edit dialogs are all wired to their update
+  services (previously several Edit buttons opened a blank create dialog or
+  did nothing).
+- **Preferences are persisted and applied.** Theme, date format, time
+  format, and week-start are stored on the profile
+  (`updateCurrentUser`) and loaded on sign-in: the saved theme is applied
+  to the app, the date/time formats drive `formatDateKey`/`formatTimeKey`
+  defaults, and the planner's week view starts on the saved weekday.
 - **No pagination.** List functions return all of the caller's rows. Fine for
   personal-scale data; add keyset pagination if lists grow into the thousands.

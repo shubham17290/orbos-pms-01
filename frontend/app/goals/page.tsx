@@ -120,7 +120,7 @@ export default function GoalsListPage() {
             </div>
           </CardHeader>
           <CardContent>
-            <GoalsListView goals={goalList} onDelete={async (id) => { await deleteGoal(id); notifyDataChanged(); toast.success('Goal deleted'); }} onToggleStatus={async (id, status) => { await updateGoal(id, { status } as any); notifyDataChanged(); }} />
+            <GoalsListView goals={goalList} onCreate={() => setOpenGoal(true)} onDelete={async (id) => { await deleteGoal(id); notifyDataChanged(); toast.success('Goal deleted'); }} onToggleStatus={async (id, status) => { await updateGoal(id, { status } as any); notifyDataChanged(); }} />
           </CardContent>
         </Card>
       </div>
@@ -128,7 +128,7 @@ export default function GoalsListPage() {
   );
 }
 
-function GoalsListView({ goals, onDelete, onToggleStatus }: { goals: Goal[]; onDelete: (id: string) => void; onToggleStatus: (id: string, status: string) => void }) {
+function GoalsListView({ goals, onCreate, onDelete, onToggleStatus }: { goals: Goal[]; onCreate: () => void; onDelete: (id: string) => void; onToggleStatus: (id: string, status: string) => void }) {
   if (goals.length === 0) {
     return (
       <EmptyState
@@ -136,7 +136,7 @@ function GoalsListView({ goals, onDelete, onToggleStatus }: { goals: Goal[]; onD
         title="No goals match your filters"
         description="Try adjusting your filters or create a new goal."
         action={
-          <Button variant="outline" size="sm">Create goal</Button>
+          <Button variant="outline" size="sm" onClick={onCreate}>Create goal</Button>
         }
       />
     );

@@ -22,6 +22,7 @@ export default function TasksPage() {
   const tasks = useTasks();
   const goals = useGoals();
   const [openTask, setOpenTask] = useState(false);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [view, setView] = useState<'list' | 'kanban'>('list');
   const [filterView, setFilterView] = useState<'all' | 'today' | 'upcoming' | 'overdue' | 'completed'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -67,7 +68,14 @@ export default function TasksPage() {
 
   return (
     <>
-      <TaskFormDialog open={openTask} onOpenChange={setOpenTask} />
+      <TaskFormDialog
+        open={openTask || editingTask !== null}
+        onOpenChange={(open) => {
+          setOpenTask(open);
+          if (!open) setEditingTask(null);
+        }}
+        task={editingTask}
+      />
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
@@ -114,9 +122,9 @@ export default function TasksPage() {
           </CardHeader>
           <CardContent>
             {view === 'list' ? (
-              <TasksListView tasks={taskList} goalTitles={goalTitles} onToggle={async (id, status) => { await updateTask(id, { status } as any); notifyDataChanged(); }} onEdit={() => {}} onDelete={async (id) => { await deleteTask(id); notifyDataChanged(); toast.success('Task deleted'); }} />
+              <TasksListView tasks={taskList} goalTitles={goalTitles} onToggle={async (id, status) => { await updateTask(id, { status } as any); notifyDataChanged(); }} onEdit={(task) => setEditingTask(task)} onDelete={async (id) => { await deleteTask(id); notifyDataChanged(); toast.success('Task deleted'); }} />
             ) : (
-              <TaskKanban tasks={taskList} today={today} goalTitles={goalTitles} onMove={(task, status) => { updateTask(task.id, { status } as any).then(() => notifyDataChanged()); }} onEdit={(task) => {}} onDelete={(task) => { deleteTask(task.id).then(() => { notifyDataChanged(); toast.success('Task deleted'); }); }} />
+              <TaskKanban tasks={taskList} today={today} goalTitles={goalTitles} onMove={(task, status) => { updateTask(task.id, { status } as any).then(() => notifyDataChanged()); }} onEdit={(task) => setEditingTask(task)} onDelete={(task) => { deleteTask(task.id).then(() => { notifyDataChanged(); toast.success('Task deleted'); }); }} />
             )}
           </CardContent>
         </Card>

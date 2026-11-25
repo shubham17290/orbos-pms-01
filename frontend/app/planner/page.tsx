@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { TaskFormDialog } from '@/features/tasks/components/task-form-dialog';
 import { formatDateKey, todayKey, formatTimeKey } from '@/lib/dates';
 import { Calendar, Clock, List, Target } from 'lucide-react';
+import { getCurrentUser } from '@backend/services/auth.service';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
 import { addDays, startOfWeek, endOfWeek, format, isSameDay, isWithinInterval } from 'date-fns';
@@ -24,6 +25,17 @@ export default function PlannerPage() {
   const [openTask, setOpenTask] = useState(false);
   const [selectedDate, setSelectedDate] = useState(todayKey());
   const [view, setView] = useState<'day' | 'week'>('day');
+  const [weekStartsOn, setWeekStartsOn] = useState<0 | 1>(1);
+
+  useEffect(() => {
+    getCurrentUser()
+      .then((u) => {
+        if (u) setWeekStartsOn(u.weekStartsOn);
+      })
+      .catch(() => {
+        // Keep the default (Monday) when the profile cannot be loaded.
+      });
+  }, []);
 
   if (tasks.loading || goals.loading) {
     return (
@@ -40,8 +52,8 @@ export default function PlannerPage() {
   const today = todayKey();
 
   const dayTasks = taskList.filter((t) => t.dueDate === selectedDate && t.status !== 'completed');
-  const weekStart = startOfWeek(new Date(selectedDate), { weekStartsOn: 1 });
-  const weekEnd = endOfWeek(new Date(selectedDate), { weekStartsOn: 1 });
+  const weekStart = startOfWeek(new Date(selectedDate), { weekStartsOn });
+  const weekEnd = endOfWeek(new Date(selectedDate), { weekStartsOn });
   const weekTasks = taskList.filter((t) => t.dueDate !== null && isWithinInterval(new Date(t.dueDate), { start: weekStart, end: weekEnd }) && t.status !== 'completed');
 
   const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -94,7 +106,7 @@ export default function PlannerPage() {
           </CardHeader>
           <CardContent>
             {view === 'day' ? (
-              <DayView date={selectedDate} tasks={dayTasks} today={today} onToggle={async (id, status) => {
+              <DayView date={selectedDate} tasks={dayTasks} today={today} onAdd={() => setOpenTask(true)} onToggle={async (id, status) => {
                 const { updateTask } = await import('@backend/services/tasks.service');
                 await updateTask(id, { status } as any);
                 notifyDataChanged();
@@ -113,7 +125,7 @@ export default function PlannerPage() {
   );
 }
 
-function DayView({ date, tasks, today, onToggle }: { date: string; tasks: Task[]; today: string; onToggle: (id: string, status: string) => void }) {
+function DayView({ date, tasks, today, onAdd, onToggle }: { date: string; tasks: Task[]; today: string; onAdd: () => void; onToggle: (id: string, status: string) => void }) {
   const isToday = date === today;
   return (
     <div className="space-y-3">
@@ -127,7 +139,7 @@ function DayView({ date, tasks, today, onToggle }: { date: string; tasks: Task[]
           title="No tasks scheduled"
           description={isToday ? "Enjoy your free time!" : "Nothing planned for this day."}
           action={
-            <Button variant="outline" size="sm" onClick={() => {}}>
+            <Button variant="outline" size="sm" onClick={onAdd}>
               Add task
             </Button>
           }

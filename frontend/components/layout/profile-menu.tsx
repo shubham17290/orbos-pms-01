@@ -16,6 +16,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/hooks/use-auth';
+import { updateCurrentUser } from '@backend/services/auth.service';
+import { toast } from 'sonner';
 
 export function ProfileMenu() {
   const { theme, setTheme } = useTheme();
@@ -25,6 +27,15 @@ export function ProfileMenu() {
   const handleSignOut = async () => {
     await logout();
     router.push('/login');
+  };
+
+  const handleThemeChange = async (value: 'light' | 'dark' | 'system') => {
+    setTheme(value);
+    try {
+      await updateCurrentUser({ theme: value });
+    } catch {
+      toast.error('Could not save your theme preference');
+    }
   };
 
   return (
@@ -49,7 +60,7 @@ export function ProfileMenu() {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-caption uppercase tracking-wide text-muted-foreground">Theme</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={theme ?? 'system'} onValueChange={setTheme}>
+        <DropdownMenuRadioGroup value={theme ?? 'system'} onValueChange={(v) => handleThemeChange(v as 'light' | 'dark' | 'system')}>
           <DropdownMenuRadioItem value="light" className="gap-2">
             <Sun className="h-4 w-4" aria-hidden /> Light
           </DropdownMenuRadioItem>
