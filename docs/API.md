@@ -48,6 +48,17 @@ Redirect URLs, e.g. `https://your-app.example/login`,
 local development). Without them Supabase refuses to send the link to that
 address.
 
+Email links are single-use and expire after an hour (Supabase default), and
+each new email invalidates the previous ones. When a link is already used or
+expired, Supabase redirects to the Site URL with
+`#error=access_denied&error_code=otp_expired` in the hash; AppShell carries
+that error to `/login?auth_error=otp_expired` (a plain redirect would drop
+the hash) and the login page shows a banner explaining it with a one-tap
+resend. If links keep expiring on first use, check for an email app that
+pre-opens links (Outlook Safe Links and similar scanners consume the
+single-use token) and, if needed, raise the expiry under Authentication ->
+Settings -> "Email link expiry" in the Supabase dashboard.
+
 ### Migrations
 
 Apply the schema from `backend/` with the Supabase CLI:

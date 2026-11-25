@@ -19,6 +19,7 @@ function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [needsConfirmation, setNeedsConfirmation] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
   const router = useRouter();
@@ -26,20 +27,34 @@ function LoginForm() {
 
   /* Email links land here: confirm the account from `?code=...`, show the
      confirmation banner for `?confirmed=1`, and send signed-in visitors
-     straight to the dashboard. */
+     straight to the dashboard. A bad/expired link arrives as
+     `#error=...&error_code=otp_expired` in the hash (Supabase redirects to
+     the Site URL) or as `?auth_error=...` (carried over by AppShell, which
+     would otherwise drop the hash on its way to /login). Show a persistent
+     banner with a resend action instead of failing silently. */
   useEffect(() => {
     let active = true;
     const handleLanding = async () => {
-      const code = searchParams.get('code');
-      if (code) {
-        try {
-          await exchangeAuthCode(code);
-          if (active) setNotice('Email confirmed — you are signed in.');
-        } catch {
-          if (active) toast.error('That confirmation link is invalid or has expired.');
+      const hashParams = new URLSearchParams(window.location.hash.slice(1));
+      const errorCode = hashParams.get('error_code') ?? hashParams.get('error') ?? searchParams.get('auth_error');
+      if (errorCode) {
+        if (active) setLinkError(errorCode);
+        const url = new URL(window.location.href);
+        url.hash = '';
+        url.searchParams.delete('auth_error');
+        window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+      } else {
+        const code = searchParams.get('code');
+        if (code) {
+          try {
+            await exchangeAuthCode(code);
+            if (active) setNotice('Email confirmed — you are signed in.');
+          } catch {
+            if (active) setLinkError('otp_expired');
+          }
+        } else if (searchParams.get('confirmed') === '1') {
+          setNotice('Email confirmed — sign in to continue.');
         }
-      } else if (searchParams.get('confirmed') === '1') {
-        setNotice('Email confirmed — sign in to continue.');
       }
       const user = await getCurrentUser().catch(() => null);
       if (active && user) router.replace('/dashboard');
@@ -69,6 +84,24 @@ function LoginForm() {
     }
   };
 
+  const handleResendLink = async () => {
+    const target = email.trim();
+    if (!target) {
+      toast.error('Enter your email above first, then tap Resend.');
+      return;
+    }
+    setResending(true);
+    try {
+      await resendConfirmationEmail(target);
+      setLinkError(null);
+      toast.success('Fresh confirmation email sent — check your inbox and open the newest one.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not resend the confirmation email');
+    } finally {
+      setResending(false);
+    }
+  };
+
   const handleResend = async () => {
     if (!needsConfirmation) return;
     setResending(true);
@@ -94,6 +127,19 @@ function LoginForm() {
           <p className="mb-4 rounded-lg border border-border bg-secondary px-3 py-2 text-center text-caption text-foreground">
             {notice}
           </p>
+        )}
+        {linkError && (
+          <div className="mb-4 space-y-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-3 text-center">
+            <p className="text-caption font-medium text-foreground">That email link has expired or was already used.</p>
+            <p className="text-caption text-muted-foreground">
+              Email links work once and expire after an hour, and only the newest one works — if you asked for more
+              than one, open the latest email. Some email apps also open links in advance, which uses them up.
+              If this was a password-reset link, use &ldquo;Forgot password?&rdquo; below instead.
+            </p>
+            <Button type="button" variant="outline" size="sm" onClick={handleResendLink} disabled={resending}>
+              {resending ? 'Sending…' : 'Resend confirmation email'}
+            </Button>
+          </div>
         )}
         {needsConfirmation && (
           <div className="mb-4 space-y-2 rounded-lg border border-border bg-secondary px-3 py-3 text-center">
