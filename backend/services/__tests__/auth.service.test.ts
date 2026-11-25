@@ -10,7 +10,9 @@ import {
   requestPasswordReset,
   resendConfirmationEmail,
   signIn,
+  signOut,
   signUp,
+  updateCurrentUser,
   updatePassword,
 } from '../auth.service';
 
@@ -204,6 +206,16 @@ describe('signUp', () => {
       signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret1' }),
     ).rejects.toMatchObject({ code: 'validation_error' });
   });
+
+  it('explains the built-in email limit in plain language when Supabase rate-limits the confirmation email', async () => {
+    auth.signUp.mockResolvedValue({
+      data: { user: AUTH_USER, session: null },
+      error: { status: 429, code: 'over_email_send_rate_limit', message: 'email rate limit exceeded' },
+    });
+    await expect(
+      signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret1' }),
+    ).rejects.toThrow(/only sends 2 emails per hour/);
+  });
 });
 
 describe('signIn', () => {
@@ -259,6 +271,14 @@ describe('requestPasswordReset', () => {
     expect(auth.resetPasswordForEmail).toHaveBeenCalledWith('ada@example.com', {
       redirectTo: 'https://app.example/reset-password',
     });
+  });
+
+  it('explains the built-in email limit in plain language when Supabase rate-limits the reset email', async () => {
+    auth.resetPasswordForEmail.mockResolvedValue({
+      data: {},
+      error: { status: 429, code: 'over_email_send_rate_limit', message: 'email rate limit exceeded' },
+    });
+    await expect(requestPasswordReset('ada@example.com')).rejects.toThrow(/only sends 2 emails per hour/);
   });
 });
 
@@ -357,5 +377,55 @@ describe('resendConfirmationEmail', () => {
     await expect(resendConfirmationEmail('ada@example.com')).rejects.toMatchObject({
       code: 'validation_error',
     });
+  });
+
+  it('explains the built-in email limit in plain language when Supabase rate-limits the resend', async () => {
+    auth.resend.mockResolvedValue({
+      data: {},
+      error: { status: 429, code: 'over_email_send_rate_limit', message: 'email rate limit exceeded' },
+    });
+    await expect(resendConfirmationEmail('ada@example.com')).rejects.toThrow(/only sends 2 emails per hour/);
+  });
+
+  it('explains the team-only delivery rule when the address is not on the project team', async () => {
+    auth.resend.mockResolvedValue({
+      data: {},
+      error: { code: 'email_address_not_authorized', message: 'Email address not authorized' },
+    });
+    await expect(resendConfirmationEmail('ada@example.com')).rejects.toThrow(
+      /only sends to email addresses on this project's team/,
+    );
+  });
+});
+
+describe('signOut', () => {
+  it('signs the user out through Supabase Auth', async () => {
+    await signOut();
+    expect(auth.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('surfaces a sign-out failure as an ApiError', async () => {
+    auth.signOut.mockResolvedValue({ error: { message: 'boom' } });
+    await expect(signOut()).rejects.toBeInstanceOf(ApiError);
+  });
+});
+
+describe('updateCurrentUser', () => {
+  it('updates the profile fields and returns the mapped user', async () => {
+    const updated = await updateCurrentUser({ name: 'Ada Lovelace', theme: 'dark', weekStartsOn: 0 });
+    expect(updated.name).toBe('Ada Lovelace');
+    expect(updated.theme).toBe('dark');
+    expect(updated.weekStartsOn).toBe(0);
+    expect(updated.email).toBe('ada@example.com');
+    expect(tables.profiles).toHaveLength(1);
+  });
+
+  it('rejects an invalid week start', async () => {
+    await expect(updateCurrentUser({ weekStartsOn: 2 as 0 | 1 })).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it('throws UnauthenticatedError when nobody is signed in', async () => {
+    auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
+    await expect(updateCurrentUser({ name: 'Ada' })).rejects.toBeInstanceOf(UnauthenticatedError);
   });
 });
