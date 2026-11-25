@@ -3,6 +3,7 @@ import { ValidationError } from '../../lib/errors';
 import {
   changePasswordSchema,
   dateSchema,
+  emailSchema,
   goalInputSchema,
   habitInputSchema,
   parseInput,
@@ -102,9 +103,23 @@ describe('habitInputSchema', () => {
   });
 });
 
+describe('emailSchema', () => {
+  it('trims and lowercases the address so the same email always matches', () => {
+    expect(emailSchema.safeParse('  Ada@Example.COM ').success).toBe(true);
+    expect(emailSchema.parse('  Ada@Example.COM ')).toBe('ada@example.com');
+  });
+
+  it('rejects malformed addresses', () => {
+    expect(emailSchema.safeParse('not-an-email').success).toBe(false);
+    expect(emailSchema.safeParse('ada@').success).toBe(false);
+    expect(emailSchema.safeParse('').success).toBe(false);
+  });
+});
+
 describe('passwordSchema', () => {
-  it('accepts a 6+ character password and rejects a short one', () => {
-    expect(passwordSchema.safeParse('secret1').success).toBe(true);
+  it('accepts an 8+ character password and rejects a short one', () => {
+    expect(passwordSchema.safeParse('secret12').success).toBe(true);
+    expect(passwordSchema.safeParse('secret1').success).toBe(false);
     expect(passwordSchema.safeParse('short').success).toBe(false);
     expect(passwordSchema.safeParse('').success).toBe(false);
   });
