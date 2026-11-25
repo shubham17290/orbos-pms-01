@@ -41,12 +41,15 @@ export default function RegisterPage() {
     try {
       registerSchema.parse(formData);
       setErrors({});
-      await signUp({
+      const { profileError } = await signUp({
         name: formData.name,
         email: formData.email,
         password: formData.password,
       });
       toast.success('Account created');
+      if (profileError) {
+        toast.warning('Account created, but your profile could not be saved. Some settings may be unavailable until the database is repaired.');
+      }
       router.push('/dashboard');
     } catch (err: any) {
       if (err instanceof ApiError && err.code === 'email_confirmation_required') {

@@ -96,8 +96,13 @@ function LoginForm() {
     e.preventDefault();
     setLoading(true);
     try {
-      await signIn({ email, password });
+      const { profileError } = await signIn({ email, password });
       toast.success('Welcome back');
+      if (profileError) {
+        /* The session is valid, but preferences/profile data are unavailable.
+           Say so plainly instead of pretending everything loaded. */
+        toast.warning('Signed in, but your profile could not be loaded. Some settings may be unavailable until the database is repaired.');
+      }
       router.push('/dashboard');
     } catch (err) {
       if (err instanceof ApiError && err.code === 'email_confirmation_required') {

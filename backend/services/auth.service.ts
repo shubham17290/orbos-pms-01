@@ -137,7 +137,36 @@ function displayNameFromAuth(metadata: Record<string, unknown> | undefined, emai
   return email.split('@')[0] || 'User';
 }
 
-export async function signUp(input: SignUpInput): Promise<{ user: User }> {
+/**
+ * Builds a usable User from the verified auth record alone. Used when the
+ * profile row cannot be loaded so a database problem never invalidates a
+ * valid Supabase session. Ownership always comes from `auth.user.id`.
+ */
+function userFromAuth(authUser: AuthUser): User {
+  const now = new Date().toISOString();
+  return {
+    id: authUser.id,
+    name: authUser.name,
+    email: authUser.email,
+    avatarUrl: null,
+    bio: null,
+    theme: 'system',
+    dateFormat: 'MMM d, yyyy',
+    timeFormat: '12',
+    weekStartsOn: 1,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+/** Logs a profile failure with its code and message, never with user data. */
+function logProfileFailure(stage: string, error: unknown): ApiError {
+  const apiError = toApiError(error);
+  console.warn(`[orb-os] profile ${stage} failed: ${apiError.code}: ${apiError.message}`);
+  return apiError;
+}
+
+export async function signUp(input: SignUpInput): Promise<{ user: User; profileError?: ApiError }> {
   const values = parseInput(signUpSchema, input, 'Sign up');
   const { data, error } = await getSupabase().auth.signUp({
     email: values.email,
@@ -173,11 +202,23 @@ export async function signUp(input: SignUpInput): Promise<{ user: User }> {
       'Check your email to confirm your account, then sign in.',
     );
   }
-  const user = await ensureProfile(data.user.id, { name: values.name, email: values.email });
-  return { user };
+  const authUser: AuthUser = {
+    id: data.user.id,
+    email: values.email,
+    name: values.name,
+    newEmail: null,
+  };
+  try {
+    const user = await ensureProfile(authUser.id, { name: authUser.name, email: authUser.email });
+    return { user };
+  } catch (error) {
+    /* The account and session already exist: a profile table problem must
+       not turn a successful sign-up into a login failure. */
+    return { user: userFromAuth(authUser), profileError: logProfileFailure('creation', error) };
+  }
 }
 
-export async function signIn(input: SignInInput): Promise<{ user: User }> {
+export async function signIn(input: SignInInput): Promise<{ user: User; profileError?: ApiError }> {
   const values = parseInput(signInSchema, input, 'Sign in');
   const { data, error } = await getSupabase().auth.signInWithPassword({
     email: values.email,
@@ -200,11 +241,20 @@ export async function signIn(input: SignInInput): Promise<{ user: User }> {
     throw new ApiError('unknown_error', 'Could not sign you in. Please try again.');
   }
   const email = data.user.email ?? values.email;
-  const user = await ensureProfile(data.user.id, {
-    name: displayNameFromAuth(data.user.user_metadata, email),
+  const authUser: AuthUser = {
+    id: data.user.id,
     email,
-  });
-  return { user };
+    name: displayNameFromAuth(data.user.user_metadata, email),
+    newEmail: null,
+  };
+  try {
+    const user = await ensureProfile(authUser.id, { name: authUser.name, email: authUser.email });
+    return { user };
+  } catch (error) {
+    /* Session-first validation: a valid session stays valid even when the
+       profile row cannot be read or created. The caller can recover later. */
+    return { user: userFromAuth(authUser), profileError: logProfileFailure('sign-in', error) };
+  }
 }
 
 /**
@@ -229,7 +279,12 @@ export async function getAuthUser(): Promise<AuthUser | null> {
 
 /** Loads (creating if needed) the profile for an already-verified auth user. */
 export async function getProfileForAuthUser(authUser: AuthUser): Promise<User> {
-  return ensureProfile(authUser.id, { name: authUser.name, email: authUser.email });
+  try {
+    return await ensureProfile(authUser.id, { name: authUser.name, email: authUser.email });
+  } catch (error) {
+    logProfileFailure('load', error);
+    throw error;
+  }
 }
 
 export async function getCurrentUser(): Promise<User | null> {

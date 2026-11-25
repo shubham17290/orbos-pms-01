@@ -7,6 +7,7 @@ import {
   exchangeAuthCode,
   getAuthUser,
   getCurrentUser,
+  getProfileForAuthUser,
   requestEmailChange,
   requestPasswordReset,
   resendConfirmationEmail,
@@ -129,6 +130,26 @@ function profileRow(overrides: Partial<Row> = {}): Row {
   };
 }
 
+/** Simulates a database where the profiles table is absent from PostgREST. */
+function missingProfilesClient(): SupabaseClient {
+  return {
+    auth,
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({
+            data: null,
+            error: {
+              code: 'PGRST205',
+              message: "Could not find the table 'public.profiles' in the schema cache",
+            },
+          }),
+        }),
+      }),
+    }),
+  } as unknown as SupabaseClient;
+}
+
 const auth = {
   signUp: vi.fn(),
   signInWithPassword: vi.fn(),
@@ -246,6 +267,15 @@ describe('signUp', () => {
       }),
     );
   });
+
+  it('keeps the account when the profiles table cannot be written', async () => {
+    vi.mocked(getSupabase).mockReturnValue(missingProfilesClient());
+
+    const result = await signUp({ name: 'Ada', email: 'ada@example.com', password: 'secret1' });
+
+    expect(result.user).toMatchObject({ id: USER_ID, email: 'ada@example.com', name: 'Ada' });
+    expect(result.profileError?.message).toContain('public.profiles');
+  });
 });
 
 describe('signIn', () => {
@@ -253,6 +283,24 @@ describe('signIn', () => {
     const result = await signIn({ email: 'ada@example.com', password: 'secret1' });
     expect(result).not.toHaveProperty('token');
     expect(result.user.email).toBe('ada@example.com');
+    expect(tables.profiles).toHaveLength(1);
+  });
+
+  it('keeps a valid session when the profiles table is unavailable', async () => {
+    vi.mocked(getSupabase).mockReturnValue(missingProfilesClient());
+
+    const result = await signIn({ email: 'ada@example.com', password: 'secret1' });
+
+    expect(result.user).toMatchObject({ id: USER_ID, email: 'ada@example.com', name: 'Ada' });
+    expect(result.profileError?.message).toContain('public.profiles');
+  });
+
+  it('creates only one profile when sign-ins race', async () => {
+    await Promise.all([
+      signIn({ email: 'ada@example.com', password: 'secret1' }),
+      signIn({ email: 'ada@example.com', password: 'secret1' }),
+    ]);
+
     expect(tables.profiles).toHaveLength(1);
   });
 
@@ -320,6 +368,21 @@ describe('getCurrentUser', () => {
     const user = await getCurrentUser();
     expect(user?.email).toBe('ada@example.com');
     expect(tables.profiles[0].email).toBe('ada@example.com');
+  });
+});
+
+describe('getProfileForAuthUser', () => {
+  it('logs a profile load failure without including the user email', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(getSupabase).mockReturnValue(missingProfilesClient());
+
+    await expect(
+      getProfileForAuthUser({ id: USER_ID, email: 'ada@example.com', name: 'Ada', newEmail: null }),
+    ).rejects.toMatchObject({ code: 'database_error' });
+
+    expect(warn.mock.calls.join(' ')).toContain('public.profiles');
+    expect(warn.mock.calls.join(' ')).not.toContain('ada@example.com');
+    warn.mockRestore();
   });
 });
 
