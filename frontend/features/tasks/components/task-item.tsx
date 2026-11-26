@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { PriorityBadge } from '@/components/shared/priority-badge';
 import { dueLabel } from '@/features/tasks/utils/task-query';
 import { cn } from '@/lib/utils';
+import { memo } from 'react';
 import type { Task } from '@backend/types/planner';
 
 export interface TaskItemActions {
@@ -23,7 +24,7 @@ interface TaskItemProps extends TaskItemActions {
   subtaskProgress?: { done: number; total: number };
 }
 
-export function TaskItem({ task, today, goalTitle, subtaskProgress, onToggle, onEdit, onDelete }: TaskItemProps) {
+export const TaskItem = memo(function TaskItem({ task, today, goalTitle, subtaskProgress, onToggle, onEdit, onDelete }: TaskItemProps) {
   const done = task.status === 'completed';
   const due = dueLabel(task, today);
 
@@ -91,4 +92,4 @@ export function TaskItem({ task, today, goalTitle, subtaskProgress, onToggle, on
       </div>
     </li>
   );
-}
+});

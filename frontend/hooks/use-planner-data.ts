@@ -28,6 +28,8 @@ export function useAsyncResource<T>(key: string, load: () => Promise<T>): AsyncR
 
   useEffect(() => {
     let active = true;
+    // Keep stale data visible while refreshing (stale-while-revalidate)
+    // to avoid full skeleton flicker on every data change.
     setState((prev) => ({ ...prev, loading: true, error: null }));
     loadRef.current()
       .then((data) => {

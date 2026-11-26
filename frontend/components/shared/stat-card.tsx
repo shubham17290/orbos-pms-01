@@ -1,6 +1,7 @@
 'use client';
 
 import { cn } from '@/lib/utils';
+import { memo } from 'react';
 
 interface StatCardProps {
   title: string;
@@ -9,7 +10,7 @@ interface StatCardProps {
   trend?: { label: string; value: number; positive: boolean };
 }
 
-export function StatCard({ title, value, icon, trend }: StatCardProps) {
+export const StatCard = memo(function StatCard({ title, value, icon, trend }: StatCardProps) {
   return (
     <div className="card-elevated p-5">
       <div className="mb-4 flex items-center justify-between gap-2">
@@ -26,4 +27,4 @@ export function StatCard({ title, value, icon, trend }: StatCardProps) {
       </div>
     </div>
   );
-}
+});
