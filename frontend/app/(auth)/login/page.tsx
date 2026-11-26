@@ -188,7 +188,8 @@ function LoginForm() {
         {needsConfirmation && (
           <div className="mb-4 space-y-2 rounded-lg border border-border bg-secondary px-3 py-3 text-center">
             <p className="text-caption text-muted-foreground">
-              This account is not confirmed yet. We sent a confirmation link to {needsConfirmation}.
+              This account isn&apos;t confirmed yet. Check your inbox for the link from when you signed
+              up, or send a fresh one.
             </p>
             <Button
               type="button"
