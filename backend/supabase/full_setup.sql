@@ -238,6 +238,10 @@ Adds the tables the services need beyond goals and tasks.
 - Row level security is enabled on all tables. Only the `authenticated`
   role is granted access, and policies restrict every row to its owner
   (`auth.uid() = user_id`, or `auth.uid() = id` for profiles).
+- Supabase's default privileges grant ALL on every new table in the public
+  schema to `anon` (and `authenticated`), so these six tables would
+  otherwise carry 7 anon grants each. They are revoked below, mirroring
+  migration 2's REVOKE ALL for goals, milestones and tasks.
 - Every domain table carries `user_id` referencing `auth.users(id)`; deleting
   a user removes their rows (ON DELETE CASCADE).
 
@@ -343,6 +347,18 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON habit_entries TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON routines TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON routine_activities TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON activity_logs TO authenticated;
+
+-- Supabase's default privileges grant ALL on new tables to anon; without
+-- these revokes each table below would carry 7 anon grants (SELECT,
+-- INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER). RLS would still
+-- block anon (no anon policy exists), but least privilege says revoke.
+-- Mirrors migration 2, which revokes anon on goals/milestones/tasks.
+REVOKE ALL ON profiles FROM anon;
+REVOKE ALL ON habits FROM anon;
+REVOKE ALL ON habit_entries FROM anon;
+REVOKE ALL ON routines FROM anon;
+REVOKE ALL ON routine_activities FROM anon;
+REVOKE ALL ON activity_logs FROM anon;
 
 DROP POLICY IF EXISTS "own_select_profiles" ON profiles;
 CREATE POLICY "own_select_profiles" ON profiles FOR SELECT TO authenticated USING (auth.uid() = id);
