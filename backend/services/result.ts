@@ -15,6 +15,8 @@ export function toApiError(error: unknown, fallback = 'Something went wrong.'): 
   if (error && typeof error === 'object') {
     const friendly = emailDeliveryMessage(error as { code?: unknown; status?: unknown; message?: unknown });
     if (friendly) return new ApiError('database_error', friendly);
+    const schemaMessage = schemaCacheMessage(error as { code?: unknown; message?: unknown; details?: unknown; hint?: unknown });
+    if (schemaMessage) return new ApiError('database_error', schemaMessage);
     if ((error as { status?: unknown }).status === 429) {
       return new ApiError('database_error', 'Too many attempts. Wait a moment and try again.');
     }
@@ -63,6 +65,26 @@ function emailDeliveryMessage(error: { code?: unknown; status?: unknown; message
     );
   }
   return null;
+}
+
+/**
+ * PostgREST PGRST205 means the table/view is missing from the schema cache.
+ * This usually means database migrations were not applied to the connected
+ * Supabase project (or the schema cache is stale after a manual change).
+ * Surface an actionable message without hiding the original error.
+ */
+function schemaCacheMessage(error: { code?: unknown; message?: unknown; details?: unknown; hint?: unknown }): string | null {
+  const code = typeof error.code === 'string' ? error.code.toUpperCase() : '';
+  const message = typeof error.message === 'string' ? error.message : '';
+  if (code !== 'PGRST205' && !/could not find the .* in the schema cache/i.test(message)) return null;
+  const detail = typeof error.details === 'string' && error.details ? ` Details: ${error.details}` : '';
+  const hint = typeof error.hint === 'string' && error.hint ? ` Hint: ${error.hint}` : '';
+  return (
+    'Database schema is missing or out of date for the connected Supabase project. ' +
+    'Apply the SQL migrations in backend/supabase/migrations/ (or run backend/supabase/full_setup.sql on a fresh project), ' +
+    'then reload the PostgREST schema cache. ' +
+    `Original error: ${code || 'schema_cache'} ${message}${detail}${hint}`.trim()
+  );
 }
 
 export function unwrap<T>(result: { data: T | null; error: PostgrestError | null }): T {
