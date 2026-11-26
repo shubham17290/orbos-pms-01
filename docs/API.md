@@ -38,6 +38,30 @@ that `NEXT_PUBLIC_*` values are inlined into the JavaScript bundle at build
 time, so they must be present when `next build` runs. Calling any service
 without them throws an `ApiError` with code `configuration_error`.
 
+### Database setup
+
+The database is 9 tables in the `public` schema, all owner-scoped with row
+level security: `goals`, `goal_milestones`, `tasks`, `profiles`, `habits`,
+`habit_entries`, `routines`, `routine_activities`, `activity_logs`. The
+migrations live in `backend/supabase/migrations/` (in order: core tables,
+then per-user scoping, then habits/routines/activity/profiles).
+
+- Fresh project, one shot: paste `backend/supabase/full_setup.sql` into the
+  Supabase SQL Editor and run it. It applies the three migrations in order
+  and ends with `NOTIFY pgrst, 'reload schema'` so the API picks the tables
+  up immediately. Re-running it is safe. Never run migration 1 on its own:
+  it grants `anon` full CRUD, and only migration 2 takes that away.
+- Verify it: paste `backend/supabase/verify_setup.sql` into the SQL Editor
+  and run it. It only reads the catalog and reports 9 checks — tables exist,
+  RLS on, 36 owner policies and no `anon` policies left, `anon` has no
+  grants, `authenticated` has full CRUD, `user_id` is NOT NULL, the
+  `habit_entries` uniqueness guard, foreign keys to `auth.users`, and
+  indexes. Every check must say PASS and the TOTAL row must say PASS (0 of
+  9 checks failed) before the app is used with real data. If a check fails,
+  re-run `full_setup.sql` and verify again.
+- With the Supabase CLI installed instead: `supabase db push` from
+  `backend/` applies the migrations the same way.
+
 ### Email delivery (required for real users)
 
 Supabase's built-in mailer is a testing service: it **only sends to addresses
@@ -52,6 +76,10 @@ users requires custom SMTP:
   auth config through the Supabase Management API (site URL, redirect
   allowlist, SMTP host/port/user/password/from address). Use `DRY_RUN=1` to
   inspect the request first.
+- Check the saved setup any time with `npm run check:auth-email` (needs
+  `SUPABASE_ACCESS_TOKEN` and `SUPABASE_PROJECT_REF`); it reports whether
+  custom SMTP, the sender, the redirect allowlist, and the email templates
+  are production-ready.
 
 Providers include Resend, SendGrid, Postmark, AWS SES, and Brevo. Verify the
 sending domain (SPF/DKIM) before relying on it.
@@ -310,7 +338,13 @@ npm test        # vitest: validation, mappers, streaks, mocked-Supabase service 
 
 Tests live in `backend/services/__tests__/`. The service test uses an
 in-memory fake of the Supabase query builder, so no Supabase project or
-network access is needed to run them.
+network access is needed to run them. Every service has a test file —
+`auth`, `goals`, `tasks`, `habits`, `routines`, `activity` — covering CRUD,
+per-user ownership (another user's rows are invisible, not an error to
+exploit), validation-before-write, not-found errors instead of silent
+no-ops, and the side effects (milestone progress recalculation, activity
+log entries, streaks). The live database is verified separately with
+`backend/supabase/verify_setup.sql` (see [Database setup](#database-setup)).
 
 ## Known limitations
 

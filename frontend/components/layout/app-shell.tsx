@@ -7,7 +7,14 @@ import { toast } from 'sonner';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Header } from '@/components/layout/header';
 import { SidebarContent } from '@/components/layout/sidebar';
-import { getAuthUser, getProfileForAuthUser } from '@backend/services/auth.service';
+import { BrandMark } from '@/components/layout/brand-mark';
+import { getSupabase } from '@backend/lib/supabase';
+import {
+  clearAuthVerification,
+  getAuthUser,
+  getProfileForAuthUser,
+  wasAuthVerifiedRecently,
+} from '@backend/services/auth.service';
 import { isEmailChangeLink, readEmailLink } from '@/lib/auth-links';
 import { setDatePreferences } from '@/lib/dates';
 import { cn } from '@/lib/utils';
@@ -28,6 +35,28 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     setCollapsed(window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true');
   }, []);
+
+  /* A sign-out anywhere (another tab, the profile menu) bounces straight to
+     /login instead of waiting for the next route check. Never await Supabase
+     inside this callback: the client holds its auth lock while notifying
+     subscribers, so a nested auth call can deadlock. */
+  useEffect(() => {
+    let subscription: { unsubscribe: () => void } | null = null;
+    try {
+      const { data } = getSupabase().auth.onAuthStateChange((event) => {
+        if (event === 'SIGNED_OUT') {
+          clearAuthVerification();
+          router.replace('/login');
+        }
+      });
+      subscription = data.subscription;
+    } catch {
+      // Supabase is not configured; the auth check below already handles it.
+    }
+    return () => {
+      subscription?.unsubscribe();
+    };
+  }, [router]);
 
   /* Protected routes require a signed-in user; everyone else goes to /login. */
   useEffect(() => {
@@ -56,6 +85,21 @@ export function AppShell({ children }: { children: ReactNode }) {
     const loginTarget = linkErrorCode
       ? `/login?auth_error=${encodeURIComponent(linkErrorCode)}`
       : '/login';
+
+    /* Fast path: the session was validated moments ago (in-app navigation,
+       or right after sign-in), so there is nothing to re-check before
+       rendering. A hard refresh always takes the network path below. */
+    if (wasAuthVerifiedRecently()) {
+      setAuthChecked(true);
+      if (linkErrorCode) {
+        /* Already signed in and clicked a stale link: nothing to do but
+           say so, and strip the hash so it doesn't linger in the URL. */
+        toast.error('That email link has expired or was already used. Request a fresh one if you need it.');
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+      return;
+    }
+
     getAuthUser()
       .then((authUser) => {
         if (!active) return;
@@ -109,7 +153,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   if (!authChecked) {
-    return <div className="min-h-screen bg-background" />;
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="flex flex-col items-center gap-3">
+          <BrandMark />
+          <p className="text-caption text-muted-foreground">Loading…</p>
+        </div>
+      </div>
+    );
   }
 
   return (
