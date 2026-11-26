@@ -4,6 +4,7 @@ import { ApiError, UnauthenticatedError, ValidationError } from '../../lib/error
 import { getSupabase } from '../../lib/supabase';
 import {
   changePassword,
+  clearAuthVerification,
   exchangeAuthCode,
   getAuthUser,
   getCurrentUser,
@@ -17,6 +18,7 @@ import {
   updateCurrentUser,
   updatePassword,
   verifyEmailLink,
+  wasAuthVerifiedRecently,
 } from '../auth.service';
 
 vi.mock('../../lib/supabase', () => ({ getSupabase: vi.fn() }));
@@ -201,6 +203,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.clearAllMocks();
   vi.unstubAllEnvs();
+  clearAuthVerification();
   delete (globalThis as unknown as { window?: unknown }).window;
 });
 
@@ -416,6 +419,23 @@ describe('getAuthUser', () => {
     expect(user?.email).toBe('ada@example.com');
     expect(user?.newEmail).toBe('new@example.com');
   });
+
+  it('shares one in-flight request between concurrent callers', async () => {
+    const [first, second] = await Promise.all([getAuthUser(), getAuthUser()]);
+    expect(auth.getUser).toHaveBeenCalledTimes(1);
+    expect(first).toEqual(second);
+  });
+
+  it('marks the session verified only when a user is found', async () => {
+    expect(wasAuthVerifiedRecently()).toBe(false);
+    await getAuthUser();
+    expect(wasAuthVerifiedRecently()).toBe(true);
+
+    clearAuthVerification();
+    auth.getUser.mockResolvedValue({ data: { user: null }, error: { message: 'Auth session missing' } });
+    expect(await getAuthUser()).toBeNull();
+    expect(wasAuthVerifiedRecently()).toBe(false);
+  });
 });
 
 describe('getCurrentUser', () => {
@@ -444,6 +464,26 @@ describe('getCurrentUser', () => {
 });
 
 describe('getProfileForAuthUser', () => {
+  const authUser = { id: USER_ID, email: 'ada@example.com', name: 'Ada', newEmail: null };
+
+  it('shares one in-flight load between concurrent callers', async () => {
+    tables.profiles = [profileRow()];
+    const [first, second] = await Promise.all([
+      getProfileForAuthUser(authUser),
+      getProfileForAuthUser(authUser),
+    ]);
+    expect(first).toBe(second);
+    expect(first.email).toBe('ada@example.com');
+  });
+
+  it('loads fresh again once the shared request has settled', async () => {
+    tables.profiles = [profileRow()];
+    const first = await getProfileForAuthUser(authUser);
+    const second = await getProfileForAuthUser(authUser);
+    expect(second).toEqual(first);
+    expect(second).not.toBe(first);
+  });
+
   it('logs a profile load failure without including the user email', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     vi.mocked(getSupabase).mockReturnValue(missingProfilesClient());
@@ -652,6 +692,13 @@ describe('signOut', () => {
   it('surfaces a sign-out failure as an ApiError', async () => {
     auth.signOut.mockResolvedValue({ error: { message: 'boom' } });
     await expect(signOut()).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('forgets the recent verification so the next check hits the network', async () => {
+    await getAuthUser();
+    expect(wasAuthVerifiedRecently()).toBe(true);
+    await signOut();
+    expect(wasAuthVerifiedRecently()).toBe(false);
   });
 });
 

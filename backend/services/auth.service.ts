@@ -1,4 +1,3 @@
-import { requireUserId } from '../lib/current-user';
 import { ApiError, UnauthenticatedError } from '../lib/errors';
 import { getSupabase } from '../lib/supabase';
 import {
@@ -264,26 +263,78 @@ export async function signIn(input: SignInInput): Promise<{ user: User; profileE
  * pages use it to decide whether a link produced a session, so a missing
  * profile (e.g. migrations not applied yet) must not look like an expired
  * link. Use `getCurrentUser` when the app profile itself is needed.
+ *
+ * Concurrent callers share one in-flight `getUser` request (AppShell and
+ * the profile menu both check on every load), so a page load costs one
+ * round-trip instead of two. Only the in-flight promise is shared; a
+ * resolved result is never reused.
  */
-export async function getAuthUser(): Promise<AuthUser | null> {
-  const { data, error } = await getSupabase().auth.getUser();
-  if (error || !data.user) return null;
-  const email = data.user.email ?? '';
-  return {
-    id: data.user.id,
-    email,
-    name: displayNameFromAuth(data.user.user_metadata, email),
-    newEmail: data.user.new_email ?? null,
-  };
+let authUserInflight: Promise<AuthUser | null> | null = null;
+
+/** When the last `getAuthUser` call confirmed a session, in epoch ms. */
+let lastVerifiedAt = 0;
+
+/**
+ * True when a session was verified recently (default: within the last
+ * minute). The shell uses this to skip a redundant re-check on in-app
+ * navigation and right after sign-in; a hard refresh always re-validates.
+ * A revoked session is still caught within the window, and the data layer
+ * (RLS + per-call session checks) enforces access in the meantime.
+ */
+export function wasAuthVerifiedRecently(maxAgeMs = 60_000): boolean {
+  return lastVerifiedAt > 0 && Date.now() - lastVerifiedAt < maxAgeMs;
 }
 
-/** Loads (creating if needed) the profile for an already-verified auth user. */
-export async function getProfileForAuthUser(authUser: AuthUser): Promise<User> {
+/** Forgets a recent verification (sign-out, or a session that just died). */
+export function clearAuthVerification(): void {
+  lastVerifiedAt = 0;
+}
+
+export async function getAuthUser(): Promise<AuthUser | null> {
+  if (authUserInflight) return authUserInflight;
+  const pending = (async (): Promise<AuthUser | null> => {
+    const { data, error } = await getSupabase().auth.getUser();
+    if (error || !data.user) return null;
+    const email = data.user.email ?? '';
+    return {
+      id: data.user.id,
+      email,
+      name: displayNameFromAuth(data.user.user_metadata, email),
+      newEmail: data.user.new_email ?? null,
+    };
+  })();
+  authUserInflight = pending;
   try {
-    return await ensureProfile(authUser.id, { name: authUser.name, email: authUser.email });
-  } catch (error) {
-    logProfileFailure('load', error);
-    throw error;
+    const authUser = await pending;
+    if (authUser) lastVerifiedAt = Date.now();
+    return authUser;
+  } finally {
+    if (authUserInflight === pending) authUserInflight = null;
+  }
+}
+
+/**
+ * Loads (creating if needed) the profile for an already-verified auth user.
+ * Concurrent loads for the same user share one in-flight request.
+ */
+const profileInflight = new Map<string, Promise<User>>();
+
+export async function getProfileForAuthUser(authUser: AuthUser): Promise<User> {
+  const shared = profileInflight.get(authUser.id);
+  if (shared) return shared;
+  const pending = (async (): Promise<User> => {
+    try {
+      return await ensureProfile(authUser.id, { name: authUser.name, email: authUser.email });
+    } catch (error) {
+      logProfileFailure('load', error);
+      throw error;
+    }
+  })();
+  profileInflight.set(authUser.id, pending);
+  try {
+    return await pending;
+  } finally {
+    if (profileInflight.get(authUser.id) === pending) profileInflight.delete(authUser.id);
   }
 }
 
@@ -295,8 +346,11 @@ export async function getCurrentUser(): Promise<User | null> {
 
 export async function updateCurrentUser(patch: ProfilePatch): Promise<User> {
   const values = parseInput(profilePatchSchema, patch, 'Profile');
-  const userId = await requireUserId();
+  /* One session check for the whole update: the id and the email come from
+     the same `getUser` call instead of validating the JWT twice. */
   const { data: auth } = await getSupabase().auth.getUser();
+  const userId = auth.user?.id;
+  if (!userId) throw new UnauthenticatedError();
   const email = auth.user?.email ?? '';
   await ensureProfile(userId, {
     name: displayNameFromAuth(auth.user?.user_metadata, email),
@@ -472,4 +526,5 @@ export async function resendConfirmationEmail(email: string): Promise<void> {
 export async function signOut(): Promise<void> {
   const { error } = await getSupabase().auth.signOut();
   if (error) throw toApiError(error);
+  clearAuthVerification();
 }

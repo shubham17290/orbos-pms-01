@@ -52,6 +52,10 @@ users requires custom SMTP:
   auth config through the Supabase Management API (site URL, redirect
   allowlist, SMTP host/port/user/password/from address). Use `DRY_RUN=1` to
   inspect the request first.
+- Check the saved setup any time with `npm run check:auth-email` (needs
+  `SUPABASE_ACCESS_TOKEN` and `SUPABASE_PROJECT_REF`); it reports whether
+  custom SMTP, the sender, the redirect allowlist, and the email templates
+  are production-ready.
 
 Providers include Resend, SendGrid, Postmark, AWS SES, and Brevo. Verify the
 sending domain (SPF/DKIM) before relying on it.
