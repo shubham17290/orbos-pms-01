@@ -6,9 +6,6 @@ const nextConfig = {
     // Tree-shake large icon/component libraries for smaller bundles.
     optimizePackageImports: ['lucide-react', '@radix-ui/react-icons'],
   },
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
   images: { unoptimized: true },
   // Disable the X-Powered-By header (tiny perf/privacy win).
   poweredByHeader: false,

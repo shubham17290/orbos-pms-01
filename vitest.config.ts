@@ -26,9 +26,8 @@ export default defineConfig({
     coverage: {
       // Reports only: `npm test -- --coverage`. Collects from backend +
       // frontend source; test files and config are excluded.
-      // NOTE: no thresholds are set — no measured baseline exists yet.
-      // Measure a baseline first, then add thresholds as a follow-up.
-      // Requires @vitest/coverage-v8 (not yet installed; `npm test`
+      // Thresholds are set below (ratchet from the measured baseline;
+      // see the comment there). Requires @vitest/coverage-v8 (`npm test`
       // without --coverage is unaffected).
       provider: 'v8',
       reporter: ['text', 'html'],
@@ -39,6 +38,22 @@ export default defineConfig({
         '**/*.config.{js,mjs,ts}',
         'frontend/**/*.d.ts',
       ],
+      // Ratchet thresholds, set 2026-11-27 (Phase 07). Measured baseline
+      // on main @ eb861d26 (`npm test -- --coverage`, 263 tests):
+      //   statements 44.30%, branch 73.87%, functions 52.97%, lines 44.30%
+      // (lower than the Pass 2 branch baseline of 53.06%/75.05%/55.72%
+      // because the 19 dead files deleted on that branch never landed on
+      // main -- see MISSION-FIX-PASS-2.md "Known gap" -- and are counted
+      // here at 0%). Each threshold sits a couple of points below the
+      // measured baseline so coverage can never silently regress, without
+      // setting an unreachable bar. Raise the thresholds when coverage
+      // genuinely improves; never lower them to make a run pass.
+      thresholds: {
+        statements: 42,
+        branches: 71,
+        functions: 50,
+        lines: 42,
+      },
     },
   },
 });

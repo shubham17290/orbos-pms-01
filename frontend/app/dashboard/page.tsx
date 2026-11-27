@@ -211,7 +211,7 @@ export default function DashboardPage() {
                     {stats.todaysTasks.map((task) => {
                       const due = task.dueTime ? `${formatDateKey(task.dueDate ?? today, 'MMM d')}, ${formatTimeKey(task.dueTime)}` : formatDateKey(task.dueDate ?? today, 'MMM d');
                       return (
-                        <li key={task.id} className="animate-fade-in" style={{ animationDelay: '0.05s' }}>
+                        <div key={task.id} className="animate-fade-in" style={{ animationDelay: '0.05s' }}>
                           <TaskItem
                             task={task}
                             today={today}
@@ -236,7 +236,7 @@ export default function DashboardPage() {
                               }
                             }}
                           />
-                        </li>
+                        </div>
                       );
                     })}
                   </ul>
