@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
@@ -26,6 +27,7 @@ export default function ActivityPage() {
   const { version, notifyDataChanged } = useDataRefresh();
   const [activities, setActivities] = useState<ActivityLog[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<'all' | ActivityLog['type']>('all');
 
   useEffect(() => {
@@ -34,9 +36,12 @@ export default function ActivityPage() {
 
   async function loadActivities() {
     setLoading(true);
+    setError(null);
     try {
       const acts = await fetchActivities();
       setActivities(acts);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load activity');
     } finally {
       setLoading(false);
     }
@@ -48,6 +53,19 @@ export default function ActivityPage() {
         <PageHeader title="Activity" description="Review your completed work and progress history." />
         <div className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
           <div className="skeleton-shimmer h-8 w-32 mx-auto" />
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Activity" description="Review your completed work and progress history." />
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
+          <p className="font-medium">Unable to load activity.</p>
+          <p className="text-sm">{error}</p>
+          <Button onClick={() => loadActivities()} size="sm">Retry</Button>
         </div>
       </div>
     );

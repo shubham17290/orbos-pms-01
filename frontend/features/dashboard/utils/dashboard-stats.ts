@@ -50,7 +50,7 @@ export function buildDashboardStats(goals: Goal[], tasks: Task[], today: string)
   return {
     activeGoals: activeGoals.length,
     pendingTasks: pending.length,
-    completedTasks: completed.length,
+    completedTasks: completed.filter((t) => t.completedAt && toDateKey(new Date(t.completedAt)) === today).length,
     weeklyCompletionPercent,
     weeklyCompletedCount,
     dailyCompletions,

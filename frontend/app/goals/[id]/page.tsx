@@ -3,21 +3,27 @@
 export const dynamic = 'force-dynamic';
 
 import { useEffect, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { useGoal } from '@/hooks/use-planner-data';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
-import { deleteGoal, updateGoal, createMilestone, updateMilestone, deleteMilestone } from '@backend/services/goals.service';
+import { deleteGoal, createMilestone, updateMilestone, deleteMilestone } from '@backend/services/goals.service';
+import { milestoneFormSchema, type MilestoneFormValues } from '@/lib/validations/planner';
 import { GoalFormDialog } from '@/features/goals/components/goal-form-dialog';
 import { TaskFormDialog } from '@/features/tasks/components/task-form-dialog';
 import { useRouter } from 'next/navigation';
 import { notFound } from 'next/navigation';
 import { Target, Plus, Edit, Trash2, CheckCircle2, Clock, Calendar, ArrowLeft } from 'lucide-react';
-import type { Goal } from '@backend/types/planner';
+import type { Goal, Milestone } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
 
 export default function GoalDetailPage({ params, searchParams }: { params: { id: string }; searchParams: { [key: string]: string | string[] | undefined } }) {
@@ -26,6 +32,7 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
   const [openEdit, setOpenEdit] = useState(false);
   const [openTask, setOpenTask] = useState(false);
   const [openMilestone, setOpenMilestone] = useState(false);
+  const [editingMilestone, setEditingMilestone] = useState<Milestone | null>(null);
   const router = useRouter();
 
   if (goal.loading) {
@@ -52,6 +59,15 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
     <>
       <GoalFormDialog open={openEdit} onOpenChange={setOpenEdit} goal={g} />
       <TaskFormDialog open={openTask} onOpenChange={setOpenTask} defaultGoalId={g.id} />
+      <MilestoneFormDialog
+        open={openMilestone}
+        onOpenChange={(open) => {
+          setOpenMilestone(open);
+          if (!open) setEditingMilestone(null);
+        }}
+        goalId={g.id}
+        milestone={editingMilestone}
+      />
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
@@ -128,7 +144,7 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
                     <Target className="h-5 w-5 text-muted-foreground" />
                     <h3 className="text-heading font-semibold text-foreground">Milestones</h3>
                   </div>
-                  <Button variant="outline" size="sm" onClick={() => setOpenMilestone(true)}>
+                  <Button variant="outline" size="sm" onClick={() => { setEditingMilestone(null); setOpenMilestone(true); }}>
                     <Plus className="h-4 w-4" aria-hidden /> Add milestone
                   </Button>
                 </div>
@@ -139,7 +155,7 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
                 ) : (
                   <ul className="space-y-3">
                     {g.milestones.map((m) => (
-                      <div key={m.id} className="flex items-center justify-between gap-3 p-3 rounded-lg border border-transparent hover:bg-secondary/50 transition-colors">
+                      <div key={m.id} className="group flex items-center justify-between gap-3 p-3 rounded-lg border border-transparent hover:bg-secondary/50 transition-colors">
                         <div className="flex min-w-0 flex-1 items-center gap-3">
                           <input
                             type="checkbox"
@@ -157,11 +173,11 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
                             )}
                           </div>
                         </div>
-                        <div className="flex shrink-0 items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); editMilestone(m); }} aria-label="Edit milestone">
+                        <div className="flex shrink-0 items-center gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+                          <Button variant="ghost" size="icon" className="focus-visible:opacity-100" onClick={(e) => { e.stopPropagation(); editMilestone(m); }} aria-label="Edit milestone">
                             <Edit className="h-3.5 w-3.5" />
                           </Button>
-                          <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); deleteMilestoneConfirmed(m.id); }} aria-label="Delete milestone" className="text-muted-foreground hover:text-destructive">
+                          <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); deleteMilestoneConfirmed(m.id); }} aria-label="Delete milestone" className="text-muted-foreground hover:text-destructive focus-visible:opacity-100">
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
                         </div>
@@ -200,10 +216,14 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
                   variant="destructive"
                   onClick={async () => {
                     if (window.confirm('Delete this goal and all its milestones?')) {
-                      await deleteGoal(g.id);
-                      notifyDataChanged();
-                      toast.success('Goal deleted');
-                      router.push('/goals');
+                      try {
+                        await deleteGoal(g.id);
+                        notifyDataChanged();
+                        toast.success('Goal deleted');
+                        router.push('/goals');
+                      } catch (err) {
+                        toast.error(err instanceof Error ? err.message : 'Could not delete the goal');
+                      }
                     }
                   }}
                   className="w-full gap-1.5"
@@ -226,22 +246,129 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
     });
   }
 
-  function editMilestone(m: { id: string; title: string; dueDate: string | null }) {
-    const title = window.prompt('Edit milestone title', m.title);
-    if (title !== null && title.trim()) {
-      updateMilestone(m.id, { title: title.trim() }).then(() => {
-        notifyDataChanged();
-      }).catch((err) => {
-        toast.error(err instanceof Error ? err.message : 'Could not update milestone');
-      });
-    }
+  function editMilestone(m: Milestone) {
+    setEditingMilestone(m);
+    setOpenMilestone(true);
   }
 
   async function deleteMilestoneConfirmed(id: string) {
     if (window.confirm('Delete this milestone?')) {
-      await deleteMilestone(id);
-      notifyDataChanged();
-      toast.success('Milestone deleted');
+      try {
+        await deleteMilestone(id);
+        notifyDataChanged();
+        toast.success('Milestone deleted');
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Could not delete the milestone');
+      }
     }
   }
+}
+
+function MilestoneFormDialog({ open, onOpenChange, goalId, milestone }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  goalId: string;
+  milestone?: Milestone | null;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        {open && (
+          <MilestoneForm
+            key={milestone?.id ?? 'new'}
+            goalId={goalId}
+            milestone={milestone ?? null}
+            onDone={() => onOpenChange(false)}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function MilestoneForm({ goalId, milestone, onDone }: { goalId: string; milestone: Milestone | null; onDone: () => void }) {
+  const { notifyDataChanged } = useDataRefresh();
+  const [saving, setSaving] = useState(false);
+  const form = useForm<MilestoneFormValues>({
+    resolver: zodResolver(milestoneFormSchema),
+    defaultValues: {
+      title: milestone?.title ?? '',
+      dueDate: milestone?.dueDate ?? '',
+    },
+  });
+
+  useEffect(() => {
+    form.setFocus('title');
+  }, [form]);
+
+  const onSubmit = async (values: MilestoneFormValues) => {
+    setSaving(true);
+    try {
+      if (milestone) {
+        await updateMilestone(milestone.id, { title: values.title, dueDate: values.dueDate || null });
+        toast.success('Milestone updated');
+      } else {
+        await createMilestone({ goalId, title: values.title, dueDate: values.dueDate || null });
+        toast.success('Milestone added');
+      }
+      notifyDataChanged();
+      onDone();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save the milestone');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{milestone ? 'Edit milestone' : 'New milestone'}</DialogTitle>
+        <DialogDescription>
+          {milestone ? 'Update the milestone details.' : 'Break the goal into a concrete step with an optional due date.'}
+        </DialogDescription>
+      </DialogHeader>
+
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5" noValidate>
+          <FormField
+            control={form.control}
+            name="title"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Title</FormLabel>
+                <FormControl>
+                  <Input placeholder="e.g. Finish the first draft" autoComplete="off" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
+            name="dueDate"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Due date</FormLabel>
+                <FormControl>
+                  <Input type="date" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <DialogFooter className="gap-2 sm:gap-2">
+            <Button type="button" variant="outline" onClick={onDone} disabled={saving}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? 'Saving...' : milestone ? 'Save changes' : 'Add milestone'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </Form>
+    </>
+  );
 }

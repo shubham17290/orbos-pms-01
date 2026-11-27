@@ -6,12 +6,12 @@ import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { TaskFormDialog } from '@/features/tasks/components/task-form-dialog';
-import { formatDateKey, todayKey, formatTimeKey } from '@/lib/dates';
+import { formatDateKey, todayKey, formatTimeKey, toDateKey } from '@/lib/dates';
 import { Calendar, Clock, List, Target } from 'lucide-react';
 import { getCurrentUser } from '@backend/services/auth.service';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
-import { addDays, startOfWeek, endOfWeek, format, isSameDay, isWithinInterval } from 'date-fns';
+import { addDays, startOfWeek, endOfWeek, format, isWithinInterval } from 'date-fns';
 import { cn } from '@/lib/utils';
 import type { Task } from '@backend/types/planner';
 import { SectionHeader } from '@/components/shared/section-header';
@@ -48,6 +48,19 @@ export default function PlannerPage() {
     );
   }
 
+  if (tasks.error || goals.error) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Planner" description="Plan your days and weeks in one timeline." />
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
+          <p className="font-medium">Unable to load data.</p>
+          <p className="text-sm">{tasks.error ?? goals.error}</p>
+          <Button onClick={() => notifyDataChanged()} size="sm">Retry</Button>
+        </div>
+      </div>
+    );
+  }
+
   const taskList = (tasks.data ?? []).filter((t) => t.parentTaskId === null);
   const today = todayKey();
 
@@ -59,7 +72,7 @@ export default function PlannerPage() {
   const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const weekDays = Array.from({ length: 7 }, (_, i) => {
     const d = addDays(weekStart, i);
-    return { date: formatDateKey(d.toISOString().slice(0, 10)), label: dayLabels[d.getDay()], full: format(d, 'MMM d') };
+    return { date: toDateKey(d), label: dayLabels[d.getDay()], full: format(d, 'MMM d') };
   });
 
   return (
@@ -84,13 +97,13 @@ export default function PlannerPage() {
           <CardHeader className="pb-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Button variant="outline" size="icon" onClick={() => setSelectedDate(addDays(new Date(selectedDate), -1).toISOString().slice(0, 10))} aria-label="Previous day">
+                <Button variant="outline" size="icon" onClick={() => setSelectedDate(toDateKey(addDays(new Date(selectedDate), -1)))} aria-label="Previous day">
                   <Clock className="h-4 w-4" />
                 </Button>
                 <h3 className="text-heading font-semibold text-foreground">
-                  {view === 'day' ? formatDateKey(selectedDate, 'EEEE, MMM d, yyyy') : `Week of ${formatDateKey(weekStart.toISOString().slice(0, 10), 'MMM d')} – ${formatDateKey(weekEnd.toISOString().slice(0, 10), 'MMM d, yyyy')}`}
+                  {view === 'day' ? formatDateKey(selectedDate, 'EEEE, MMM d, yyyy') : `Week of ${formatDateKey(toDateKey(weekStart), 'MMM d')} – ${formatDateKey(toDateKey(weekEnd), 'MMM d, yyyy')}`}
                 </h3>
-                <Button variant="outline" size="icon" onClick={() => setSelectedDate(addDays(new Date(selectedDate), 1).toISOString().slice(0, 10))} aria-label="Next day">
+                <Button variant="outline" size="icon" onClick={() => setSelectedDate(toDateKey(addDays(new Date(selectedDate), 1)))} aria-label="Next day">
                   <Clock className="h-4 w-4" />
                 </Button>
               </div>
@@ -180,7 +193,7 @@ function WeekView({ days, tasks, today, onToggle }: { days: { date: string; labe
       <div className="grid grid-cols-7 gap-1 px-4 py-2 text-[10px] font-medium text-muted-foreground border-b border-border bg-muted/50 uppercase tracking-wider">
         {days.map((d) => (
           <div key={d.date} className="text-center" role="columnheader">
-            {d.label} {isSameDay(new Date(d.date), new Date(today)) && <span className="text-primary font-semibold">●</span>}
+            {d.label} {d.date === today && <span className="text-primary font-semibold">●</span>}
           </div>
         ))}
       </div>

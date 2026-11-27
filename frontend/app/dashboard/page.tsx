@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useGoals, useTasks } from '@/hooks/use-planner-data';
 import { buildDashboardStats } from '@/features/dashboard/utils/dashboard-stats';
 import { todayKey, formatDateKey, formatTimeKey } from '@/lib/dates';
@@ -59,7 +59,7 @@ export default function DashboardPage() {
     };
   }, [version, today]);
 
-  if ((goals.loading && !goals.data) || (tasks.loading && !tasks.data) || (habitLoading && habits.length === 0)) {
+  if (goals.loading || tasks.loading || habitLoading) {
     return (
       <div className="space-y-6">
         <PageHeader title="Overview" description="Your personal command center" />
@@ -108,7 +108,7 @@ export default function DashboardPage() {
     );
   }
 
-  const stats = useMemo(() => buildDashboardStats(goals.data ?? [], tasks.data ?? [], today), [goals.data, tasks.data, today]);
+  const stats = buildDashboardStats(goals.data ?? [], tasks.data ?? [], today);
 
   async function toggleHabit(habitId: string, date: string, completed: boolean) {
     try {
@@ -136,7 +136,7 @@ export default function DashboardPage() {
           <div className="min-w-0">
             <h2 className="font-display text-[1.55rem] font-normal uppercase leading-[1.1] tracking-[0.03em] text-foreground">Overview</h2>
             <p className="mt-1 text-body text-muted-foreground">
-              {formatDateKey(new Date().toISOString().slice(0, 10), 'EEEE, MMM d, yyyy')}
+              {formatDateKey(today, 'EEEE, MMM d, yyyy')}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -208,16 +208,24 @@ export default function DashboardPage() {
                             task={task}
                             today={today}
                             onToggle={async (t) => {
-                              const { updateTask } = await import('@backend/services/tasks.service');
-                              await updateTask(t.id, { status: t.status === 'completed' ? 'todo' : 'completed' } as any);
-                              notifyDataChanged();
+                              try {
+                                const { updateTask } = await import('@backend/services/tasks.service');
+                                await updateTask(t.id, { status: t.status === 'completed' ? 'todo' : 'completed' } as any);
+                                notifyDataChanged();
+                              } catch (err) {
+                                toast.error(err instanceof Error ? err.message : 'Could not update task');
+                              }
                             }}
                             onEdit={(t) => setEditingTask(t)}
                             onDelete={async () => {
-                              const { deleteTask } = await import('@backend/services/tasks.service');
-                              await deleteTask(task.id);
-                              notifyDataChanged();
-                              toast.success('Task deleted');
+                              try {
+                                const { deleteTask } = await import('@backend/services/tasks.service');
+                                await deleteTask(task.id);
+                                notifyDataChanged();
+                                toast.success('Task deleted');
+                              } catch (err) {
+                                toast.error(err instanceof Error ? err.message : 'Could not delete task');
+                              }
                             }}
                           />
                         </li>
@@ -379,10 +387,9 @@ export default function DashboardPage() {
               />
               <CardContent className="p-6">
                 <div className="h-48 flex items-end gap-2">
-                  {(() => {
+                  {stats.dailyCompletions.map((day) => {
                     const max = Math.max(1, ...stats.dailyCompletions.map((d) => d.completed));
                     const isZero = stats.weeklyCompletedCount === 0;
-                    return stats.dailyCompletions.map((day) => {
                     return (
                       <div key={day.date} className="flex h-full w-full flex-col items-center justify-end gap-1.5" style={{ flex: 1 }}>
                         {!isZero && (
@@ -395,8 +402,7 @@ export default function DashboardPage() {
                         <span className="text-[10px] text-muted-foreground">{day.label}</span>
                       </div>
                     );
-                    });
-                  })()}
+                  })}
                 </div>
                 {stats.weeklyCompletedCount === 0 && (
                   <p className="mt-2 text-center text-caption text-muted-foreground">No completions logged this week yet.</p>

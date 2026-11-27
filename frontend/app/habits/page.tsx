@@ -10,8 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
 import { fetchHabits, fetchAllHabits, createHabit, updateHabit, deleteHabit, toggleHabitEntry, fetchHabitEntries, computeStreak } from '@backend/services/habits.service';
-import { todayKey, formatDateKey } from '@/lib/dates';
-import { startOfMonth, endOfMonth, eachDayOfInterval, format, isSameMonth, isSameDay, subMonths, addMonths } from 'date-fns';
+import { todayKey, formatDateKey, toDateKey } from '@/lib/dates';
+import { startOfMonth, endOfMonth, eachDayOfInterval, format, isSameMonth, isSameDay, subMonths, addMonths, getDay } from 'date-fns';
 import { Repeat, Plus, Clock, Trash2, Edit, Activity, CheckCircle2, Flame, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Habit, HabitEntry } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
@@ -26,6 +26,7 @@ export default function HabitsPage() {
   const [entries, setEntries] = useState<Record<string, HabitEntry[]>>({});
   const [streaks, setStreaks] = useState<Record<string, { current: number; longest: number }>>({});
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [openAdd, setOpenAdd] = useState(false);
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
   const [selectedMonth, setSelectedMonth] = useState(new Date());
@@ -35,6 +36,7 @@ export default function HabitsPage() {
     let active = true;
     (async () => {
       setLoading(true);
+      setError(null);
       try {
         const hs = await fetchAllHabits();
         if (!active) return;
@@ -51,6 +53,8 @@ export default function HabitsPage() {
         }));
         if (!active) return;
         setStreaks(streaksByHabit);
+      } catch (err) {
+        if (active) setError(err instanceof Error ? err.message : 'Something went wrong while loading.');
       } finally {
         if (active) setLoading(false);
       }
@@ -115,6 +119,19 @@ export default function HabitsPage() {
     );
   }
 
+  if (error) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Habits" description="Build routines that stick with daily check-ins and streaks." />
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
+          <p className="font-medium">Unable to load data.</p>
+          <p className="text-sm">{error}</p>
+          <Button onClick={() => notifyDataChanged()} size="sm">Retry</Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
       {(openAdd || editingHabit) && (
@@ -168,8 +185,12 @@ export default function HabitsPage() {
                   ))}
                 </div>
                 <div className="grid grid-cols-7 gap-1">
+                  {/* Leading blank cells so the 1st lands under its weekday (week starts Sunday). */}
+                  {Array.from({ length: getDay(monthStart) }, (_, i) => (
+                    <div key={`blank-${i}`} aria-hidden="true" />
+                  ))}
                   {monthDays.map((day) => {
-                    const dateKey = formatDateKey(day.toISOString().slice(0, 10));
+                    const dateKey = toDateKey(day);
                     const isCurrentMonth = isSameMonth(day, selectedMonth);
                     const isTodayCal = isSameDay(day, new Date());
                     const dayHabits = habits.filter(h => {
@@ -203,7 +224,7 @@ export default function HabitsPage() {
                             toggleHabit(habit, dateKey, true);
                           }
                         }}
-                        title={`${formatDateKey(day.toISOString().slice(0, 10), 'MMM d')}: ${completedToday}/${totalToday} complete`}
+                        title={`${formatDateKey(dateKey, 'MMM d')}: ${completedToday}/${totalToday} complete`}
                       >
                         <div
                           className={cn(
