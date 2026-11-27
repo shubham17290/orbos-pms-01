@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
 import { fetchRoutines, createRoutine, updateRoutine, deleteRoutine, reorderRoutineActivities } from '@backend/services/routines.service';
-import { ListChecks, Plus, Clock, Trash2, Edit, Play, CheckCircle2, MoveHorizontal } from 'lucide-react';
+import { ListChecks, Plus, Clock, Trash2, Edit, Play, CheckCircle2, MoveHorizontal, ChevronUp, ChevronDown } from 'lucide-react';
 import type { Routine, RoutineActivity } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
 import { SectionHeader } from '@/components/shared/section-header';
@@ -19,6 +19,7 @@ export default function RoutinesPage() {
   const { version, notifyDataChanged } = useDataRefresh();
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [openAdd, setOpenAdd] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
   const [dragSource, setDragSource] = useState<{ routineId: string; activityId: string } | null>(null);
@@ -29,9 +30,12 @@ export default function RoutinesPage() {
 
   async function loadRoutines() {
     setLoading(true);
+    setError(null);
     try {
       const rs = await fetchRoutines();
       setRoutines(rs);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load routines');
     } finally {
       setLoading(false);
     }
@@ -75,12 +79,40 @@ export default function RoutinesPage() {
     }
   }
 
+  function applyReorder(routine: Routine, activities: RoutineActivity[]) {
+    activities.forEach((act, i) => { act.order = i + 1; });
+    reorderActivities(routine.id, activities);
+  }
+
+  function moveActivity(routine: Routine, activityId: string, direction: -1 | 1) {
+    const activities = [...routine.activities];
+    const index = activities.findIndex((act) => act.id === activityId);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= activities.length) return;
+    const [moved] = activities.splice(index, 1);
+    activities.splice(target, 0, moved);
+    applyReorder(routine, activities);
+  }
+
   if (loading) {
     return (
       <div className="space-y-6">
         <PageHeader title="Routines" description="Design morning, study and evening routines step by step." />
         <div className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
           <div className="skeleton-shimmer h-8 w-32 mx-auto" />
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Routines" description="Design morning, study and evening routines step by step." />
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
+          <p className="font-medium">Unable to load routines.</p>
+          <p className="text-sm">{error}</p>
+          <Button onClick={() => loadRoutines()} size="sm">Retry</Button>
         </div>
       </div>
     );
@@ -145,7 +177,7 @@ export default function RoutinesPage() {
                       <div
                         key={a.id}
                         className={cn(
-                          'flex items-center gap-3 p-2.5 rounded-lg border transition-colors duration-200 cursor-grab active:cursor-grabbing',
+                          'group flex items-center gap-3 p-2.5 rounded-lg border transition-colors duration-200 cursor-grab active:cursor-grabbing',
                           dragSource?.routineId === routine.id && dragSource?.activityId === a.id
                             ? 'opacity-50 bg-primary/10 border-primary'
                             : 'bg-transparent hover:bg-secondary/50',
@@ -164,13 +196,12 @@ export default function RoutinesPage() {
                           const sourceActivityId = e.dataTransfer.getData('activityId');
                           if (sourceRoutineId === routine.id && sourceActivityId !== a.id) {
                             const activities = [...routine.activities];
-                            const sourceIndex = activities.findIndex((a) => a.id === sourceActivityId);
-                            const targetIndex = activities.findIndex((a) => a.id === a.id);
+                            const sourceIndex = activities.findIndex((act) => act.id === sourceActivityId);
+                            const targetIndex = activities.findIndex((act) => act.id === a.id);
                             if (sourceIndex >= 0 && targetIndex >= 0) {
                               const [moved] = activities.splice(sourceIndex, 1);
                               activities.splice(targetIndex, 0, moved);
-                              activities.forEach((act, i) => { act.order = i + 1; });
-                              reorderActivities(routine.id, activities);
+                              applyReorder(routine, activities);
                             }
                           }
                           setDragSource(null);
@@ -179,6 +210,26 @@ export default function RoutinesPage() {
                         <span className="text-caption text-muted-foreground shrink-0">{a.order}</span>
                         <span className="block text-caption text-foreground truncate">{a.title}</span>
                         <span className="ml-auto text-caption text-muted-foreground">{a.durationMinutes} min</span>
+                        <span className="flex shrink-0 items-center">
+                          <button
+                            type="button"
+                            onClick={() => moveActivity(routine, a.id, -1)}
+                            disabled={idx === 0}
+                            className="h-7 w-7 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors disabled:opacity-30 disabled:pointer-events-none opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                            aria-label={`Move ${a.title} up`}
+                          >
+                            <ChevronUp className="h-4 w-4 mx-auto" aria-hidden />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => moveActivity(routine, a.id, 1)}
+                            disabled={idx === routine.activities.length - 1}
+                            className="h-7 w-7 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors disabled:opacity-30 disabled:pointer-events-none opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                            aria-label={`Move ${a.title} down`}
+                          >
+                            <ChevronDown className="h-4 w-4 mx-auto" aria-hidden />
+                          </button>
+                        </span>
                         <MoveHorizontal className="h-4 w-4 text-muted-foreground group-hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity" aria-hidden />
                       </div>
                     ))}

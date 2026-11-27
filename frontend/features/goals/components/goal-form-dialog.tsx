@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { GOAL_CATEGORIES, GOAL_STATUSES, PRIORITIES } from '@backend/constants/planner';
 import { goalFormSchema, type GoalFormValues } from '@/lib/validations/planner';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
-import { createGoal, type GoalInput } from '@backend/services/goals.service';
+import { createGoal, updateGoal, type GoalInput } from '@backend/services/goals.service';
 import type { Goal, GoalCategory, GoalStatus, Priority } from '@backend/types/planner';
 
 interface GoalFormDialogProps {
@@ -73,8 +73,13 @@ function GoalForm({ goal, onDone }: { goal: Goal | null; onDone: () => void }) {
   const onSubmit = async (values: GoalFormValues) => {
     setSaving(true);
     try {
-      await createGoal(toGoalInput(values));
-      toast.success('Goal created');
+      if (goal?.id) {
+        await updateGoal(goal.id, toGoalInput(values));
+        toast.success('Goal updated');
+      } else {
+        await createGoal(toGoalInput(values));
+        toast.success('Goal created');
+      }
       notifyDataChanged();
       onDone();
     } catch (err) {
@@ -87,7 +92,7 @@ function GoalForm({ goal, onDone }: { goal: Goal | null; onDone: () => void }) {
   return (
     <>
       <DialogHeader>
-        <DialogTitle>New goal</DialogTitle>
+        <DialogTitle>{goal ? 'Edit goal' : 'New goal'}</DialogTitle>
         <DialogDescription>Define what you want to achieve and set a target date.</DialogDescription>
       </DialogHeader>
 
@@ -230,7 +235,7 @@ function GoalForm({ goal, onDone }: { goal: Goal | null; onDone: () => void }) {
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? 'Saving...' : 'Create goal'}
+              {saving ? 'Saving...' : goal ? 'Save changes' : 'Create goal'}
             </Button>
           </DialogFooter>
         </form>

@@ -6,7 +6,8 @@ import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Search, Plus, List, Kanban, CheckSquare } from 'lucide-react';
+import { Search, Plus, List, Kanban, CheckSquare, Pencil } from 'lucide-react';
+import { todayKey } from '@/lib/dates';
 import { PRIORITIES, TASK_STATUSES, DEFAULT_TASK_CATEGORIES } from '@backend/constants/planner';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
@@ -51,12 +52,12 @@ export default function TasksPage() {
     );
   }
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayKey();
   const taskList = (tasks.data ?? []).filter((t) => t.parentTaskId === null).filter((t) => {
-    if (filterView === 'today') return t.dueDate === today && t.status !== 'completed';
-    if (filterView === 'upcoming') return t.dueDate !== null && t.dueDate > today && t.status !== 'completed';
-    if (filterView === 'overdue') return t.dueDate !== null && t.dueDate < today && t.status !== 'completed';
-    if (filterView === 'completed') return t.status === 'completed';
+    if (filterView === 'today' && !(t.dueDate === today && t.status !== 'completed')) return false;
+    if (filterView === 'upcoming' && !(t.dueDate !== null && t.dueDate > today && t.status !== 'completed')) return false;
+    if (filterView === 'overdue' && !(t.dueDate !== null && t.dueDate < today && t.status !== 'completed')) return false;
+    if (filterView === 'completed' && t.status !== 'completed') return false;
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       return t.title.toLowerCase().includes(q) || t.description.toLowerCase().includes(q) || t.category.toLowerCase().includes(q);
@@ -122,9 +123,9 @@ export default function TasksPage() {
           </CardHeader>
           <CardContent>
             {view === 'list' ? (
-              <TasksListView tasks={taskList} goalTitles={goalTitles} onToggle={async (id, status) => { await updateTask(id, { status } as any); notifyDataChanged(); }} onEdit={(task) => setEditingTask(task)} onDelete={async (id) => { await deleteTask(id); notifyDataChanged(); toast.success('Task deleted'); }} />
+              <TasksListView tasks={taskList} goalTitles={goalTitles} onCreate={() => setOpenTask(true)} onToggle={async (id, status) => { try { await updateTask(id, { status } as any); notifyDataChanged(); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not update task'); } }} onEdit={(task) => setEditingTask(task)} onDelete={async (id) => { try { await deleteTask(id); notifyDataChanged(); toast.success('Task deleted'); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not delete task'); } }} />
             ) : (
-              <TaskKanban tasks={taskList} today={today} goalTitles={goalTitles} onMove={(task, status) => { updateTask(task.id, { status } as any).then(() => notifyDataChanged()); }} onEdit={(task) => setEditingTask(task)} onDelete={(task) => { deleteTask(task.id).then(() => { notifyDataChanged(); toast.success('Task deleted'); }); }} />
+              <TaskKanban tasks={taskList} today={today} goalTitles={goalTitles} onMove={(task, status) => { updateTask(task.id, { status } as any).then(() => notifyDataChanged()).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not move task')); }} onEdit={(task) => setEditingTask(task)} onDelete={(task) => { deleteTask(task.id).then(() => { notifyDataChanged(); toast.success('Task deleted'); }).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not delete task')); }} />
             )}
           </CardContent>
         </Card>
@@ -159,7 +160,7 @@ function ViewFilter({ value, onChange }: { value: string; onChange: (v: string) 
   );
 }
 
-function TasksListView({ tasks, goalTitles, onToggle, onEdit, onDelete }: { tasks: Task[]; goalTitles: Map<string, string>; onToggle: (id: string, status: string) => void; onEdit: (t: Task) => void; onDelete: (id: string) => void }) {
+function TasksListView({ tasks, goalTitles, onCreate, onToggle, onEdit, onDelete }: { tasks: Task[]; goalTitles: Map<string, string>; onCreate: () => void; onToggle: (id: string, status: string) => void; onEdit: (t: Task) => void; onDelete: (id: string) => void }) {
   if (tasks.length === 0) {
     return (
       <EmptyState
@@ -167,7 +168,7 @@ function TasksListView({ tasks, goalTitles, onToggle, onEdit, onDelete }: { task
         title="No tasks match your filters"
         description="Try adjusting your filters or create a new task."
         action={
-          <Button variant="outline" size="sm">Create task</Button>
+          <Button variant="outline" size="sm" onClick={onCreate}>Create task</Button>
         }
       />
     );
@@ -210,6 +211,14 @@ function TasksListView({ tasks, goalTitles, onToggle, onEdit, onDelete }: { task
                 <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-caption font-medium', done ? 'bg-secondary text-secondary-foreground' : { urgent: 'bg-destructive/15 text-destructive', high: 'bg-warning/15 text-warning', medium: 'bg-accent text-accent-foreground', low: 'bg-secondary text-secondary-foreground' }[task.priority] ?? 'bg-secondary text-secondary-foreground')}>
                   {task.priority.charAt(0).toUpperCase() + task.priority.slice(1)}
                 </span>
+                <button
+                  type="button"
+                  onClick={() => onEdit(task)}
+                  className="h-7 w-7 rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+                  aria-label="Edit task"
+                >
+                  <Pencil className="h-3.5 w-3.5 mx-auto" aria-hidden />
+                </button>
                 <button
                   type="button"
                   onClick={() => onDelete(task.id)}

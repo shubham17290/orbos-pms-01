@@ -5,9 +5,9 @@ import { useTasks, useGoals } from '@/hooks/use-planner-data';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { format, startOfMonth, endOfMonth, addMonths, subMonths, eachDayOfInterval, isSameMonth, isSameDay } from 'date-fns';
+import { format, startOfMonth, endOfMonth, addMonths, subMonths, eachDayOfInterval, isSameMonth, isSameDay, getDay } from 'date-fns';
 import { TaskFormDialog } from '@/features/tasks/components/task-form-dialog';
-import { formatDateKey, todayKey, formatTimeKey } from '@/lib/dates';
+import { formatDateKey, todayKey, formatTimeKey, toDateKey } from '@/lib/dates';
 import { Calendar, Plus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
@@ -109,12 +109,16 @@ export default function CalendarPage() {
                   ))}
                 </div>
                 <div className="grid grid-cols-7 gap-1 p-2">
+                  {/* Leading blank cells so the 1st lands under its weekday (week starts Sunday). */}
+                  {Array.from({ length: getDay(monthStart) }, (_, i) => (
+                    <div key={`blank-${i}`} aria-hidden="true" />
+                  ))}
                   {days.map((day) => {
-                    const dateStr = day.toISOString().slice(0, 10);
-                    const dtasks = tasksByDate.get(formatDateKey(dateStr)) ?? [];
+                    const dateStr = toDateKey(day);
+                    const dtasks = tasksByDate.get(dateStr) ?? [];
                     const isCurrentMonth = isSameMonth(day, month);
                     const isTodayCal = isSameDay(day, new Date());
-                    const isSelected = formatDateKey(dateStr) === selectedDate;
+                    const isSelected = dateStr === selectedDate;
                     const hasTasks = dtasks.length > 0;
 
                     return (
@@ -198,10 +202,13 @@ export default function CalendarPage() {
                           <input
                             type="checkbox"
                             checked={task.status === 'completed'}
-                            onChange={() => {
-                              updateTask(task.id, { status: task.status === 'completed' ? 'todo' : 'completed' } as any).then(() => {
+                            onChange={async () => {
+                              try {
+                                await updateTask(task.id, { status: task.status === 'completed' ? 'todo' : 'completed' } as any);
                                 notifyDataChanged();
-                              });
+                              } catch (err) {
+                                toast.error(err instanceof Error ? err.message : 'Could not update task');
+                              }
                             }}
                             className="h-5 w-5 shrink-0"
                             aria-label={`Mark "${task.title}" as ${task.status === 'completed' ? 'to do' : 'completed'}`}

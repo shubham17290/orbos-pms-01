@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Search, Plus, List, Target } from 'lucide-react';
+import { Search, Plus, List, Target, Trash2 } from 'lucide-react';
 import { GOAL_CATEGORIES, GOAL_STATUSES } from '@backend/constants/planner';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
@@ -120,7 +120,7 @@ export default function GoalsListPage() {
             </div>
           </CardHeader>
           <CardContent>
-            <GoalsListView goals={goalList} onCreate={() => setOpenGoal(true)} onDelete={async (id) => { await deleteGoal(id); notifyDataChanged(); toast.success('Goal deleted'); }} onToggleStatus={async (id, status) => { await updateGoal(id, { status } as any); notifyDataChanged(); }} />
+            <GoalsListView goals={goalList} onCreate={() => setOpenGoal(true)} onDelete={async (id) => { try { await deleteGoal(id); notifyDataChanged(); toast.success('Goal deleted'); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not delete the goal'); } }} onToggleStatus={async (id, status) => { try { await updateGoal(id, { status } as any); notifyDataChanged(); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not update the goal'); } }} />
           </CardContent>
         </Card>
       </div>
@@ -174,6 +174,15 @@ function GoalsListView({ goals, onCreate, onDelete, onToggleStatus }: { goals: G
                   aria-label={goal.status === 'completed' ? 'Reopen goal' : 'Mark goal complete'}
                 >
                   {goal.status === 'completed' ? 'Reopen' : 'Complete'}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => onDelete(goal.id)}
+                  aria-label={`Delete goal ${goal.title}`}
+                  className="text-muted-foreground hover:text-destructive"
+                >
+                  <Trash2 className="h-4 w-4" />
                 </Button>
               </div>
             </div>
