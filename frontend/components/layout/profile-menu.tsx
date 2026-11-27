@@ -39,11 +39,15 @@ export function ProfileMenu() {
     }
   };
 
+  /* Persist first, apply on success: if the save fails the theme stays on
+     the value the profile actually holds instead of drifting from it. */
   const handleThemeChange = async (value: 'light' | 'dark' | 'system') => {
-    setTheme(value);
+    const previous = theme ?? 'system';
     try {
       await updateCurrentUser({ theme: value });
+      setTheme(value);
     } catch {
+      setTheme(previous);
       toast.error('Could not save your theme preference');
     }
   };
@@ -57,15 +61,15 @@ export function ProfileMenu() {
           className="ml-1 rounded-full transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           <Avatar className="h-9 w-9">
-            <AvatarFallback className="border border-[#3B4757] bg-[#1B2530] text-caption font-bold text-primary">
-              {(user?.name?.charAt(0) ?? 'S').toUpperCase()}
+            <AvatarFallback className="border border-border bg-secondary text-caption font-bold text-primary">
+              {(user?.name?.charAt(0) ?? 'Y').toUpperCase()}
             </AvatarFallback>
           </Avatar>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuLabel className="font-normal">
-          <p className="text-body font-semibold text-foreground">{user?.name ?? 'Student'}</p>
+          <p className="text-body font-semibold text-foreground">{user?.name ?? 'Your profile'}</p>
           <p className="text-caption text-muted-foreground">{user?.email ?? 'Personal account'}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />

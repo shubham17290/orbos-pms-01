@@ -59,8 +59,13 @@ then per-user scoping, then habits/routines/activity/profiles).
   indexes. Every check must say PASS and the TOTAL row must say PASS (0 of
   9 checks failed) before the app is used with real data. If a check fails,
   re-run `full_setup.sql` and verify again.
-- With the Supabase CLI installed instead: `supabase db push` from
-  `backend/` applies the migrations the same way.
+- With the Supabase CLI installed instead: link the project first
+  (`supabase link --project-ref <project-ref>` from `backend/` — this
+  creates `backend/supabase/config.toml`, which the repo does not ship),
+  then `supabase db push` from `backend/` applies the migrations the same
+  way. Without the `link` step `db push` fails: there is no config for it
+  to read. The SQL Editor path above is the blessed one if the CLI is not
+  set up.
 
 ### Email delivery (required for real users)
 
@@ -125,12 +130,18 @@ resend. The reset page also reads hash errors directly.
 
 ### Migrations
 
-Apply the schema from `backend/` with the Supabase CLI:
+Apply the schema from `backend/` with the Supabase CLI. Link the project
+first — the repo ships no `supabase/config.toml`, so `db push` cannot work
+until one exists:
 
 ```bash
 cd backend
+supabase link --project-ref <project-ref>
 supabase db push
 ```
+
+(Prefer the SQL Editor path in [Database setup](#database-setup) if the CLI
+is not set up: paste `backend/supabase/full_setup.sql` and run it.)
 
 Migrations, in order:
 
@@ -222,7 +233,7 @@ ids — a successful return means the change was applied.
 | `signIn({ email, password })` | Signs in with password. Returns `{ user }`. Wrong credentials throw `invalid_credentials`; an unconfirmed email throws `email_confirmation_required`. |
 | `getAuthUser()` | Returns `{ id, email, name }` for a valid session, or `null`. Does not touch the `profiles` table — use it to validate email links and route guards. |
 | `getCurrentUser()` | Returns the signed-in user's profile, or `null`. Creates the profile row if it is missing. |
-| `updateCurrentUser(patch)` | Updates the signed-in user's profile (`name`, `bio`, `avatarUrl`, `theme`, `dateFormat`, `timeFormat`, `weekStartsOn`). Returns the updated profile. Email is changed via `requestEmailChange`, below. |
+| `updateCurrentUser(patch)` | Updates the signed-in user's profile (`name`, `bio`, `theme`, `dateFormat`, `timeFormat`, `weekStartsOn`). Returns the updated profile. Email is changed via `requestEmailChange`, below. |
 | `requestPasswordReset(email)` | Sends a Supabase password-reset email linking to `/reset-password`. |
 | `exchangeAuthCode(code)` | Exchanges the PKCE `?code=` from an auth email link for a session. Throws a readable error for an invalid or expired link. |
 | `verifyEmailLink(tokenHash, type)` | Verifies a `?token_hash=...&type=...` email link (works cross-device and survives link prefetching). Throws a readable error for an invalid or expired link. |
@@ -348,11 +359,18 @@ log entries, streaks). The live database is verified separately with
 
 ## Known limitations
 
-- **No live end-to-end verification.** The suite above (typecheck, lint,
-  build, unit tests) passes locally, but no run against a real Supabase
-  project was possible while writing this — the project URL and key belong to
-  the owner. After merging, set the env vars, run `supabase db push`, and
-  smoke-test sign-up, task/goal/habit/routine CRUD, and sign-out.
+- **Live end-to-end verification done.** The live Supabase project
+  `gymyytopgilmepapfczk` was verified on 2026-11-26:
+  `backend/supabase/verify_setup.sql` reports **9/9 PASS** (TOTAL PASS),
+  and the owner confirmed the live sign-up → data-persists journey works
+  in the app. Re-run `verify_setup.sql` after any future schema change;
+  the unit suite alone does not prove the live database is correct.
+- **Global data refresh.** Every mutation calls `notifyDataChanged()`,
+  which bumps one global version, so every mounted `useAsyncResource`
+  refetches — a single habit toggle re-fetches goals, tasks, routines and
+  activity too. Accepted as a trade-off for a personal-scale app (a handful
+  of small lists, one user); revisit with per-resource invalidation if
+  lists grow or refetch traffic becomes noticeable.
 - **Habits wired end to end.** The habits page loads each habit's entries
   (`fetchHabitEntries`) and computes frequency-aware streaks
   (`computeStreak`) when the page loads, so the monthly grid, today's
@@ -366,5 +384,6 @@ log entries, streaks). The live database is verified separately with
   (`updateCurrentUser`) and loaded on sign-in: the saved theme is applied
   to the app, the date/time formats drive `formatDateKey`/`formatTimeKey`
   defaults, and the planner's week view starts on the saved weekday.
-- **No pagination.** List functions return all of the caller's rows. Fine for
-  personal-scale data; add keyset pagination if lists grow into the thousands.
+- **No pagination.** List functions return all of the caller's rows.
+  Accepted at personal scale; revisit (keyset pagination) if any list
+  grows past a few hundred rows.

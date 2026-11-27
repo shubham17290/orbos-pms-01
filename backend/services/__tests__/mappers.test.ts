@@ -20,6 +20,7 @@ describe('mapGoal', () => {
       start_date: null,
       target_date: null,
       progress: 50,
+      manual_progress: 50,
       created_at: '2026-01-01T00:00:00.000Z',
       updated_at: '2026-01-01T00:00:00.000Z',
       goal_milestones: [
@@ -29,6 +30,7 @@ describe('mapGoal', () => {
     });
     expect(goal.milestones.map((m) => m.id)).toEqual(['m1', 'm2']);
     expect(goal.milestones[0]).toMatchObject({ goalId: 'g1', completed: true });
+    expect(goal.manualProgress).toBe(50);
   });
 });
 
@@ -100,7 +102,6 @@ describe('mapProfile', () => {
       id: 'u1',
       name: 'Jane',
       email: 'jane@example.com',
-      avatar_url: null,
       bio: 'Hello',
       theme: 'dark',
       date_format: 'yyyy-MM-dd',
@@ -110,7 +111,6 @@ describe('mapProfile', () => {
       updated_at: '2026-01-01T00:00:00.000Z',
     });
     expect(user).toMatchObject({
-      avatarUrl: null,
       bio: 'Hello',
       theme: 'dark',
       dateFormat: 'yyyy-MM-dd',

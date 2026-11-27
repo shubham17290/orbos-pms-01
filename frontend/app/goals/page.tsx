@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useGoals } from '@/hooks/use-planner-data';
+import { useGoals, useTasks } from '@/hooks/use-planner-data';
+import { computeGoalProgress } from '@/features/goals/utils/goal-progress';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -13,7 +14,7 @@ import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
 import { deleteGoal, updateGoal } from '@backend/services/goals.service';
 import { GoalFormDialog } from '@/features/goals/components/goal-form-dialog';
-import type { Goal } from '@backend/types/planner';
+import type { Goal, Task } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
 import { SectionHeader } from '@/components/shared/section-header';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -22,12 +23,15 @@ import { Progress } from '@/components/ui/progress';
 export default function GoalsListPage() {
   const { version, notifyDataChanged } = useDataRefresh();
   const goals = useGoals();
+  // M2: progress is one shared rule (milestones-% -> linked-task-% -> manual),
+  // so the list needs the tasks too — computeGoalProgress falls back to them.
+  const tasks = useTasks();
   const [openGoal, setOpenGoal] = useState(false);
   const [filterCategory, setFilterCategory] = useState<'all' | string>('all');
   const [filterStatus, setFilterStatus] = useState<'all' | string>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  if (goals.loading) {
+  if (goals.loading || tasks.loading) {
     return (
       <div className="space-y-6">
         <PageHeader title="My Goals" description="Manage your long-term goals and track progress." />
@@ -38,13 +42,13 @@ export default function GoalsListPage() {
     );
   }
 
-  if (goals.error) {
+  if (goals.error || tasks.error) {
     return (
       <div className="space-y-6">
         <PageHeader title="My Goals" description="Manage your long-term goals and track progress." />
         <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
           <p className="font-medium">Unable to load goals.</p>
-          <p className="text-sm">{goals.error}</p>
+          <p className="text-sm">{goals.error ?? tasks.error}</p>
           <Button onClick={() => notifyDataChanged()} size="sm">Retry</Button>
         </div>
       </div>
@@ -120,7 +124,7 @@ export default function GoalsListPage() {
             </div>
           </CardHeader>
           <CardContent>
-            <GoalsListView goals={goalList} onCreate={() => setOpenGoal(true)} onDelete={async (id) => { try { await deleteGoal(id); notifyDataChanged(); toast.success('Goal deleted'); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not delete the goal'); } }} onToggleStatus={async (id, status) => { try { await updateGoal(id, { status } as any); notifyDataChanged(); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not update the goal'); } }} />
+            <GoalsListView goals={goalList} tasks={tasks.data ?? []} onCreate={() => setOpenGoal(true)} onDelete={async (id) => { try { await deleteGoal(id); notifyDataChanged(); toast.success('Goal deleted'); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not delete the goal'); } }} onToggleStatus={async (id, status) => { try { await updateGoal(id, { status } as any); notifyDataChanged(); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not update the goal'); } }} />
           </CardContent>
         </Card>
       </div>
@@ -128,7 +132,7 @@ export default function GoalsListPage() {
   );
 }
 
-function GoalsListView({ goals, onCreate, onDelete, onToggleStatus }: { goals: Goal[]; onCreate: () => void; onDelete: (id: string) => void; onToggleStatus: (id: string, status: string) => void }) {
+function GoalsListView({ goals, tasks, onCreate, onDelete, onToggleStatus }: { goals: Goal[]; tasks: Task[]; onCreate: () => void; onDelete: (id: string) => void; onToggleStatus: (id: string, status: string) => void }) {
   if (goals.length === 0) {
     return (
       <EmptyState
@@ -145,9 +149,8 @@ function GoalsListView({ goals, onCreate, onDelete, onToggleStatus }: { goals: G
   return (
     <ul className="divide-y divide-border">
       {goals.map((goal) => {
-        const progress = goal.milestones.length > 0
-          ? Math.round((goal.milestones.filter((m) => m.completed).length / goal.milestones.length) * 100)
-          : goal.progress;
+        // M2: one shared progress rule — milestones-% -> linked-task-% -> manual.
+        const progress = computeGoalProgress(goal, tasks).percent;
         return (
           <li key={goal.id} className="p-4 hover:bg-secondary/50 transition-colors">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">

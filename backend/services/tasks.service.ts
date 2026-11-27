@@ -118,6 +118,15 @@ export async function createTask(input: TaskInput): Promise<Task> {
       .single(),
   ) as TaskRow;
   const task = mapTask(row);
+  // L1: `task_created` was defined but never logged, so the Activity feed
+  // could never show a task being created.
+  await logActivityBestEffort({
+    type: 'task_created',
+    entityType: 'task',
+    entityId: task.id,
+    title: `Created task "${task.title}"`,
+    description: task.description || null,
+  });
   if (task.status === 'completed') {
     await logActivityBestEffort({
       type: 'task_completed',

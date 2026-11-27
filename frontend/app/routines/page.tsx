@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
+import { CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
-import { fetchRoutines, createRoutine, updateRoutine, deleteRoutine, reorderRoutineActivities } from '@backend/services/routines.service';
+import { fetchRoutines, createRoutine, updateRoutine, deleteRoutine, reorderRoutineActivities, logRoutineCompletion } from '@backend/services/routines.service';
 import { ListChecks, Plus, Clock, Trash2, Edit, Play, CheckCircle2, MoveHorizontal, ChevronUp, ChevronDown } from 'lucide-react';
 import type { Routine, RoutineActivity } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
@@ -22,6 +24,8 @@ export default function RoutinesPage() {
   const [error, setError] = useState<string | null>(null);
   const [openAdd, setOpenAdd] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
+  const [deletingRoutine, setDeletingRoutine] = useState<Routine | null>(null);
+  const [runningRoutineId, setRunningRoutineId] = useState<string | null>(null);
   const [dragSource, setDragSource] = useState<{ routineId: string; activityId: string } | null>(null);
 
   useEffect(() => {
@@ -59,13 +63,26 @@ export default function RoutinesPage() {
   }
 
   async function deleteRoutineConfirmed(id: string) {
-    if (!window.confirm('Delete this routine?')) return;
     try {
       await deleteRoutine(id);
       toast.success('Routine deleted');
       notifyDataChanged();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not delete routine');
+    }
+  }
+
+  // M1: routines can now actually be run — logs a routine_completed activity.
+  async function runRoutine(routine: Routine) {
+    setRunningRoutineId(routine.id);
+    try {
+      await logRoutineCompletion(routine.id);
+      toast.success(`Routine "${routine.name}" completed`);
+      notifyDataChanged();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not log routine completion');
+    } finally {
+      setRunningRoutineId(null);
     }
   }
 
@@ -132,6 +149,18 @@ export default function RoutinesPage() {
           onSubmit={saveRoutine}
         />
       )}
+      <ConfirmDialog
+        open={deletingRoutine !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeletingRoutine(null);
+        }}
+        title="Delete routine?"
+        description={deletingRoutine ? `Delete "${deletingRoutine.name}" and its activities? This cannot be undone.` : 'Delete this routine and its activities? This cannot be undone.'}
+        confirmLabel="Delete"
+        onConfirm={async () => {
+          if (deletingRoutine) await deleteRoutineConfirmed(deletingRoutine.id);
+        }}
+      />
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
@@ -243,10 +272,20 @@ export default function RoutinesPage() {
                 </div>
                 <CardFooter className="p-4">
                   <div className="flex gap-2">
+                    <Button
+                      variant="default"
+                      size="sm"
+                      onClick={() => runRoutine(routine)}
+                      disabled={routine.activities.length === 0 || runningRoutineId === routine.id}
+                      className="flex-1 gap-1.5"
+                      aria-label={`Run ${routine.name}`}
+                    >
+                      <Play className="h-3.5 w-3.5" aria-hidden /> {runningRoutineId === routine.id ? 'Running…' : 'Run'}
+                    </Button>
                     <Button variant="outline" size="sm" onClick={() => setEditingRoutine(routine)} className="flex-1 gap-1.5">
                       <Edit className="h-3.5 w-3.5" aria-hidden /> Edit
                     </Button>
-                    <Button variant="destructive" size="sm" onClick={() => deleteRoutineConfirmed(routine.id)} className="h-9 p-2" aria-label="Delete routine">
+                    <Button variant="destructive" size="sm" onClick={() => setDeletingRoutine(routine)} className="h-9 p-2" aria-label="Delete routine">
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
@@ -266,69 +305,83 @@ function RoutineFormDialog({ open, onOpenChange, routine = null, onSubmit }: { o
     description: routine?.description ?? '',
     activities: routine?.activities.map((a) => ({ title: a.title, durationMinutes: a.durationMinutes })) ?? [{ title: '', durationMinutes: 10 }],
   });
+  // M5: a routine with zero activities is a "0 steps" card, so the form
+  // must require at least one non-blank activity (the backend zod rule is
+  // added by another group; this is the UI side — show the error, block submit).
+  const [activitiesError, setActivitiesError] = useState<string | null>(null);
 
-  if (!open) return null;
+  function handleSubmit() {
+    const activities = formData.activities.filter((a: { title: string }) => a.title.trim());
+    if (activities.length === 0) {
+      setActivitiesError('Add at least one activity to the routine.');
+      return;
+    }
+    onSubmit({ name: formData.name, description: formData.description, activities });
+  }
+
+  function updateActivities(next: { title: string; durationMinutes: number }[]) {
+    setFormData({ ...formData, activities: next });
+    if (next.some((a) => a.title.trim())) setActivitiesError(null);
+  }
 
   return (
-    <div>
-      <div className="fixed inset-0 z-50 flex items-center justify-center" aria-hidden={!open}>
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm" onClick={() => onOpenChange(false)} />
-        <div className="relative w-full max-w-md mx-4">
-          <Card className="overflow-hidden">
-            <CardHeader>
-              <CardTitle>{routine ? 'Edit routine' : 'New routine'}</CardTitle>
-              <CardDescription>{routine ? 'Update the routine and its activities.' : 'Add ordered activities with durations.'}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <label className="text-caption font-medium text-foreground">Routine name</label>
-                <Input value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="e.g. Morning routine" />
-              </div>
-              <div className="space-y-2">
-                <label className="text-caption font-medium text-foreground">Description</label>
-                <Textarea value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} rows={2} placeholder="Optional details" />
-              </div>
-              <div className="space-y-2">
-                <label className="text-caption font-medium text-foreground">Activities</label>
-                <div className="space-y-2">
-                  {formData.activities.map((a: { title: string; durationMinutes: number }, i: number) => (
-                    <div key={i} className="flex items-center gap-2">
-                      <Input value={a.title} onChange={(e) => {
-                        const next = [...formData.activities];
-                        next[i] = { ...next[i], title: e.target.value };
-                        setFormData({ ...formData, activities: next });
-                      }} placeholder="Activity" className="flex-1" />
-                      <Input type="number" value={a.durationMinutes} onChange={(e) => {
-                        const next = [...formData.activities];
-                        next[i] = { ...next[i], durationMinutes: Math.max(1, Number(e.target.value) || 1) };
-                        setFormData({ ...formData, activities: next });
-                      }} placeholder="min" className="w-20" />
-                      <Button variant="ghost" size="icon" onClick={() => {
-                        const next = [...formData.activities];
-                        next.splice(i, 1);
-                        setFormData({ ...formData, activities: next });
-                      }} aria-label="Remove activity">
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  ))}
-                  <Button variant="outline" size="sm" onClick={() => {
-                    setFormData({ ...formData, activities: [...formData.activities, { title: '', durationMinutes: 10 }] });
-                  }} className="w-fit">
-                    <Plus className="h-3 w-3" aria-hidden /> Add activity
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{routine ? 'Edit routine' : 'New routine'}</DialogTitle>
+          <DialogDescription>{routine ? 'Update the routine and its activities.' : 'Add ordered activities with durations.'}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <label className="text-caption font-medium text-foreground">Routine name</label>
+            <Input value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="e.g. Morning routine" />
+          </div>
+          <div className="space-y-2">
+            <label className="text-caption font-medium text-foreground">Description</label>
+            <Textarea value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} rows={2} placeholder="Optional details" />
+          </div>
+          <div className="space-y-2">
+            <label className="text-caption font-medium text-foreground">Activities</label>
+            <div className="space-y-2">
+              {formData.activities.map((a: { title: string; durationMinutes: number }, i: number) => (
+                <div key={i} className="flex items-center gap-2">
+                  <Input value={a.title} onChange={(e) => {
+                    const next = [...formData.activities];
+                    next[i] = { ...next[i], title: e.target.value };
+                    updateActivities(next);
+                  }} placeholder="Activity" className="flex-1" />
+                  <Input type="number" value={a.durationMinutes} onChange={(e) => {
+                    const next = [...formData.activities];
+                    next[i] = { ...next[i], durationMinutes: Math.max(1, Number(e.target.value) || 1) };
+                    setFormData({ ...formData, activities: next });
+                  }} placeholder="min" className="w-20" />
+                  <Button variant="ghost" size="icon" onClick={() => {
+                    const next = [...formData.activities];
+                    next.splice(i, 1);
+                    updateActivities(next);
+                  }} aria-label="Remove activity">
+                    <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
-              </div>
-            </CardContent>
-            <CardFooter className="flex gap-2">
-              <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-              <Button onClick={() => onSubmit({ name: formData.name, description: formData.description, activities: formData.activities.filter((a: { title: string }) => a.title.trim()) })} disabled={!formData.name.trim()}>
-                {routine ? 'Save changes' : 'Create routine'}
+              ))}
+              <Button variant="outline" size="sm" onClick={() => {
+                updateActivities([...formData.activities, { title: '', durationMinutes: 10 }]);
+              }} className="w-fit">
+                <Plus className="h-3 w-3" aria-hidden /> Add activity
               </Button>
-            </CardFooter>
-          </Card>
+              {activitiesError && (
+                <p role="alert" className="text-sm text-destructive">{activitiesError}</p>
+              )}
+            </div>
+          </div>
         </div>
-      </div>
-    </div>
+        <DialogFooter className="flex gap-2">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button onClick={handleSubmit} disabled={!formData.name.trim()}>
+            {routine ? 'Save changes' : 'Create routine'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

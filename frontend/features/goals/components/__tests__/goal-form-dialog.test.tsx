@@ -33,6 +33,7 @@ const goalFixture: Goal = {
   startDate: '2026-01-01',
   targetDate: '2026-12-31',
   progress: 0,
+  manualProgress: 0,
   milestones: [],
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',

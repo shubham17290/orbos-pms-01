@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useTasks, useGoals } from '@/hooks/use-planner-data';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,14 +20,33 @@ import { cn } from '@/lib/utils';
 import { EmptyState } from '@/components/shared/empty-state';
 
 export default function TasksPage() {
+  return (
+    <Suspense fallback={<p className="py-8 text-center text-caption text-muted-foreground">Loading…</p>}>
+      <TasksPageContent />
+    </Suspense>
+  );
+}
+
+function TasksPageContent() {
   const { version, notifyDataChanged } = useDataRefresh();
   const tasks = useTasks();
   const goals = useGoals();
+  // M6: the global search deep-links here as /tasks?task=<id> — read it so
+  // the linked task is shown and highlighted instead of being ignored.
+  const searchParams = useSearchParams();
+  const highlightTaskId = searchParams.get('task');
   const [openTask, setOpenTask] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [view, setView] = useState<'list' | 'kanban'>('list');
   const [filterView, setFilterView] = useState<'all' | 'today' | 'upcoming' | 'overdue' | 'completed'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Scroll the deep-linked task into view once the list has loaded.
+  useEffect(() => {
+    if (highlightTaskId && !tasks.loading && (tasks.data ?? []).some((t) => t.id === highlightTaskId)) {
+      document.getElementById(`task-${highlightTaskId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [highlightTaskId, tasks.loading, tasks.data]);
 
   if (tasks.loading || goals.loading) {
     return (
@@ -54,6 +74,8 @@ export default function TasksPage() {
 
   const today = todayKey();
   const taskList = (tasks.data ?? []).filter((t) => t.parentTaskId === null).filter((t) => {
+    // The deep-linked task is always shown, whatever filter is active.
+    if (highlightTaskId && t.id === highlightTaskId) return true;
     if (filterView === 'today' && !(t.dueDate === today && t.status !== 'completed')) return false;
     if (filterView === 'upcoming' && !(t.dueDate !== null && t.dueDate > today && t.status !== 'completed')) return false;
     if (filterView === 'overdue' && !(t.dueDate !== null && t.dueDate < today && t.status !== 'completed')) return false;
@@ -123,7 +145,7 @@ export default function TasksPage() {
           </CardHeader>
           <CardContent>
             {view === 'list' ? (
-              <TasksListView tasks={taskList} goalTitles={goalTitles} onCreate={() => setOpenTask(true)} onToggle={async (id, status) => { try { await updateTask(id, { status } as any); notifyDataChanged(); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not update task'); } }} onEdit={(task) => setEditingTask(task)} onDelete={async (id) => { try { await deleteTask(id); notifyDataChanged(); toast.success('Task deleted'); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not delete task'); } }} />
+              <TasksListView tasks={taskList} goalTitles={goalTitles} highlightTaskId={highlightTaskId} onCreate={() => setOpenTask(true)} onToggle={async (id, status) => { try { await updateTask(id, { status } as any); notifyDataChanged(); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not update task'); } }} onEdit={(task) => setEditingTask(task)} onDelete={async (id) => { try { await deleteTask(id); notifyDataChanged(); toast.success('Task deleted'); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not delete task'); } }} />
             ) : (
               <TaskKanban tasks={taskList} today={today} goalTitles={goalTitles} onMove={(task, status) => { updateTask(task.id, { status } as any).then(() => notifyDataChanged()).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not move task')); }} onEdit={(task) => setEditingTask(task)} onDelete={(task) => { deleteTask(task.id).then(() => { notifyDataChanged(); toast.success('Task deleted'); }).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not delete task')); }} />
             )}
@@ -160,7 +182,7 @@ function ViewFilter({ value, onChange }: { value: string; onChange: (v: string) 
   );
 }
 
-function TasksListView({ tasks, goalTitles, onCreate, onToggle, onEdit, onDelete }: { tasks: Task[]; goalTitles: Map<string, string>; onCreate: () => void; onToggle: (id: string, status: string) => void; onEdit: (t: Task) => void; onDelete: (id: string) => void }) {
+function TasksListView({ tasks, goalTitles, highlightTaskId, onCreate, onToggle, onEdit, onDelete }: { tasks: Task[]; goalTitles: Map<string, string>; highlightTaskId: string | null; onCreate: () => void; onToggle: (id: string, status: string) => void; onEdit: (t: Task) => void; onDelete: (id: string) => void }) {
   if (tasks.length === 0) {
     return (
       <EmptyState
@@ -179,8 +201,9 @@ function TasksListView({ tasks, goalTitles, onCreate, onToggle, onEdit, onDelete
       {tasks.map((task) => {
         const done = task.status === 'completed';
         const goalTitle = task.goalId ? goalTitles.get(task.goalId) : undefined;
+        const highlighted = highlightTaskId !== null && task.id === highlightTaskId;
         return (
-          <li key={task.id} className="p-3 hover:bg-secondary/50 transition-colors">
+          <li key={task.id} id={`task-${task.id}`} className={cn('p-3 hover:bg-secondary/50 transition-colors', highlighted && 'bg-primary/10 ring-2 ring-primary rounded-lg')}>
             <div className="flex items-start gap-3">
               <input
                 type="checkbox"

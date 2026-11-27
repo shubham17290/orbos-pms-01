@@ -30,6 +30,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const preferencesApplied = useRef(false);
+  /* The user id the preferences were last applied for. Signing out and
+     back in as a different account in the same mount must re-apply that
+     account's theme/date formats instead of keeping the first account's. */
+  const preferencesUserId = useRef<string | null>(null);
   const isAuthRoute = AUTH_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 
   useEffect(() => {
@@ -113,6 +117,13 @@ export function AppShell({ children }: { children: ReactNode }) {
              say so, and strip the hash so it doesn't linger in the URL. */
           toast.error('That email link has expired or was already used. Request a fresh one if you need it.');
           window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        }
+        /* A different account in the same mount (sign-out/sign-in without a
+           reload) must get its own preferences applied, not the previous
+           account's. */
+        if (authUser.id !== preferencesUserId.current) {
+          preferencesUserId.current = authUser.id;
+          preferencesApplied.current = false;
         }
         /* Apply the saved preferences once per session: the theme and the
            date/time formats the user chose in Settings. Applied once so a

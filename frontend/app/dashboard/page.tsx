@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useGoals, useTasks } from '@/hooks/use-planner-data';
 import { buildDashboardStats } from '@/features/dashboard/utils/dashboard-stats';
 import { todayKey, formatDateKey, formatTimeKey } from '@/lib/dates';
@@ -59,7 +59,17 @@ export default function DashboardPage() {
     };
   }, [version, today]);
 
-  if (goals.loading || tasks.loading || habitLoading) {
+  // Memoized: buildDashboardStats is pure, so it only recomputes when the
+  // underlying data changes. This must stay above the early returns below —
+  // hooks cannot be called conditionally.
+  const stats = useMemo(
+    () => buildDashboardStats(goals.data ?? [], tasks.data ?? [], today),
+    [goals.data, tasks.data, today],
+  );
+
+  // Stale-while-revalidate: show the skeleton only when there is no data yet,
+  // so a refresh keeps the current dashboard visible instead of flashing.
+  if ((goals.loading && !goals.data) || (tasks.loading && !tasks.data) || (habitLoading && habits.length === 0)) {
     return (
       <div className="space-y-6">
         <PageHeader title="Overview" description="Your personal command center" />
@@ -107,8 +117,6 @@ export default function DashboardPage() {
       </div>
     );
   }
-
-  const stats = buildDashboardStats(goals.data ?? [], tasks.data ?? [], today);
 
   async function toggleHabit(habitId: string, date: string, completed: boolean) {
     try {
@@ -387,10 +395,12 @@ export default function DashboardPage() {
               />
               <CardContent className="p-6">
                 <div className="h-48 flex items-end gap-2">
-                  {stats.dailyCompletions.map((day) => {
+                  {(() => {
+                    // Hoisted out of the per-day map: the max is the same for
+                    // every bar, so compute it once for the whole chart.
                     const max = Math.max(1, ...stats.dailyCompletions.map((d) => d.completed));
                     const isZero = stats.weeklyCompletedCount === 0;
-                    return (
+                    return stats.dailyCompletions.map((day) => (
                       <div key={day.date} className="flex h-full w-full flex-col items-center justify-end gap-1.5" style={{ flex: 1 }}>
                         {!isZero && (
                           <div
@@ -401,8 +411,8 @@ export default function DashboardPage() {
                         <div className="h-1.5 w-full border-t border-border" aria-hidden />
                         <span className="text-[10px] text-muted-foreground">{day.label}</span>
                       </div>
-                    );
-                  })}
+                    ));
+                  })()}
                 </div>
                 {stats.weeklyCompletedCount === 0 && (
                   <p className="mt-2 text-center text-caption text-muted-foreground">No completions logged this week yet.</p>

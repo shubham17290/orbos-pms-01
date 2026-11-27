@@ -1,5 +1,5 @@
 import { requireUserId } from '../lib/current-user';
-import { NotFoundError } from '../lib/errors';
+import { NotFoundError, ValidationError } from '../lib/errors';
 import { getSupabase } from '../lib/supabase';
 import {
   habitEntrySchema,
@@ -57,10 +57,6 @@ export async function fetchHabits(): Promise<Habit[]> {
   return rows.map(mapHabit);
 }
 
-export async function fetchAllHabits(): Promise<Habit[]> {
-  return fetchHabits();
-}
-
 export async function fetchHabit(id: string): Promise<Habit | null> {
   const habitId = parseInput(uuidSchema, id, 'Habit id');
   const userId = await requireUserId();
@@ -98,7 +94,18 @@ export async function updateHabit(
   const habitId = parseInput(uuidSchema, id, 'Habit id');
   const values = parseInput(habitPatchSchema, patch, 'Habit');
   const userId = await requireUserId();
-  await requireHabitRow(habitId, userId);
+  const current = await requireHabitRow(habitId, userId);
+  // M4: the patch schema can only check the fields the patch itself sets, so
+  // check the effective state here — clearing targetDays on an already
+  // weekly habit (or switching it to weekly with no days) must be rejected.
+  const effectiveFrequency = values.frequency ?? current.frequency;
+  const effectiveDays =
+    values.targetDays !== undefined ? uniqueSortedDays(values.targetDays) : current.target_days;
+  if (effectiveFrequency === 'weekly' && effectiveDays.length === 0) {
+    throw new ValidationError('Choose at least one target day for a weekly habit.', [
+      'targetDays: Choose at least one target day for a weekly habit',
+    ]);
+  }
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (values.name !== undefined) update.name = values.name;
   if (values.description !== undefined) update.description = values.description;
@@ -153,6 +160,9 @@ export async function toggleHabitEntry(
   const values = parseInput(habitEntrySchema, { habitId, date, completed }, 'Habit entry');
   const userId = await requireUserId();
   const habit = await requireHabitRow(values.habitId, userId);
+  // L2: only log `habit_completed` on the incomplete -> complete transition.
+  // Re-toggling an already-completed entry used to log a duplicate every time.
+  const previous = await getHabitEntry(values.habitId, values.date);
   const row = unwrap(
     await getSupabase()
       .from('habit_entries')
@@ -168,7 +178,7 @@ export async function toggleHabitEntry(
       .select('*')
       .single(),
   ) as HabitEntryRow;
-  if (values.completed) {
+  if (values.completed && !previous?.completed) {
     await logActivityBestEffort({
       type: 'habit_completed',
       entityType: 'habit',

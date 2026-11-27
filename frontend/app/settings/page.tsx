@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useTheme } from 'next-themes';
-import { setDatePreferences } from '@/lib/dates';
+import { setDatePreferences, todayKey } from '@/lib/dates';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
 import {
@@ -18,11 +18,13 @@ import {
   getAuthUser,
   getProfileForAuthUser,
   requestEmailChange,
+  signOut,
   updateCurrentUser,
   verifyEmailLink,
   type ProfilePatch,
 } from '@backend/services/auth.service';
-import { Sun, Moon, Monitor, Mail, Layout, Lock } from 'lucide-react';
+import { deleteAccountData, exportUserData } from '@backend/services/account.service';
+import { Sun, Moon, Monitor, Mail, Lock, Download, Trash2 } from 'lucide-react';
 import type { User } from '@backend/types/planner';
 import { isEmailChangeLink, readEmailLink, stripAuthParams } from '@/lib/auth-links';
 import { cn } from '@/lib/utils';
@@ -61,6 +63,10 @@ function SettingsPageContent() {
   const [linkHandled, setLinkHandled] = useState(false);
   const [linkMessage, setLinkMessage] = useState<string | null>(null);
   const [profileSaving, setProfileSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [deleteArmed, setDeleteArmed] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState('');
+  const [deleting, setDeleting] = useState(false);
 
   const loadUser = useCallback(async () => {
     try {
@@ -137,8 +143,10 @@ function SettingsPageContent() {
     };
   }, [searchParams, loadUser, router]);
 
-  async function savePreference(patch: ProfilePatch) {
-    if (!user) return;
+  /* Returns whether the save succeeded, so callers that also apply a
+     local effect (like the theme) can do so only on success. */
+  async function savePreference(patch: ProfilePatch): Promise<boolean> {
+    if (!user) return false;
     const previous = user;
     setUser({ ...user, ...patch });
     try {
@@ -148,19 +156,28 @@ function SettingsPageContent() {
         setDatePreferences({ dateFormat: updated.dateFormat, timeFormat: updated.timeFormat });
       }
       toast.success('Preference saved');
+      return true;
     } catch (err) {
       setUser(previous);
       toast.error(err instanceof Error ? err.message : 'Could not save preference');
+      return false;
     }
   }
 
+  /* Persist first, apply on success: a failed save must not leave the
+     theme showing a value the profile does not hold. */
   async function handleThemeChange(value: 'light' | 'dark' | 'system') {
-    setTheme(value);
-    await savePreference({ theme: value });
+    const previous = theme ?? 'system';
+    const saved = await savePreference({ theme: value });
+    setTheme(saved ? value : previous);
   }
 
   async function saveProfile() {
     if (!user || profileSaving) return;
+    if (!formData.name.trim()) {
+      toast.error('Your name cannot be empty');
+      return;
+    }
     setProfileSaving(true);
     try {
       const updated = await updateCurrentUser({ name: formData.name, bio: formData.bio });
@@ -224,6 +241,49 @@ function SettingsPageContent() {
     }
   }
 
+  async function handleExportData() {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const data = await exportUserData();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `orb-os-export-${todayKey()}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.success('Your data has been downloaded as a JSON file.');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not export your data');
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  /* Deletes every row this account owns, then signs out. The Supabase Auth
+     user itself is NOT deleted here — that needs the service_role key (an
+     Edge Function or the Supabase dashboard), which must never touch
+     browser code — so the copy below says so plainly. */
+  const DELETE_CONFIRM_PHRASE = 'DELETE';
+
+  async function handleDeleteAccount() {
+    if (deleting || deleteConfirm !== DELETE_CONFIRM_PHRASE) return;
+    setDeleting(true);
+    try {
+      await deleteAccountData();
+      await signOut();
+      toast.success('Your account data has been deleted.');
+      router.push('/login');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not delete your account');
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   if (linkChecking) {
     return (
       <div className="space-y-6">
@@ -283,7 +343,7 @@ function SettingsPageContent() {
         <CardContent className="space-y-5">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
             <div className="md:col-span-4 lg:col-span-3 flex flex-col items-center gap-3">
-              <div className="flex h-24 w-24 items-center justify-center rounded-[22px] border border-[#3B4757] bg-[#1B2530] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.07)]">
+              <div className="flex h-24 w-24 items-center justify-center rounded-[22px] border border-border bg-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.07)]">
                 <span className="font-display text-3xl uppercase text-primary">{user?.name.charAt(0) ?? 'S'}</span>
               </div>
               {!editing && (
@@ -499,6 +559,89 @@ function SettingsPageContent() {
                 {pwSaving ? 'Updating…' : 'Update password'}
               </Button>
             </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Danger zone */}
+      <Card className="border-destructive/40">
+        <CardHeader>
+          <CardTitle className="text-destructive">Danger zone</CardTitle>
+          <CardDescription>Export a copy of your data, or permanently delete your account data.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="space-y-3 p-3 rounded-lg bg-muted/50">
+            <div className="flex items-center gap-3">
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
+                <Download className="h-4 w-4" aria-hidden />
+              </div>
+              <div>
+                <h3 className="text-body font-medium text-foreground">Export my data</h3>
+                <p className="text-caption text-muted-foreground">
+                  Download a JSON file with your profile, goals, tasks, habits, routines and activity history.
+                </p>
+              </div>
+            </div>
+            <Button variant="outline" size="sm" onClick={handleExportData} disabled={exporting}>
+              {exporting ? 'Exporting…' : 'Download my data (.json)'}
+            </Button>
+          </div>
+          <div className="space-y-3 p-3 rounded-lg border border-destructive/30 bg-destructive/10">
+            <div className="flex items-center gap-3">
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
+                <Trash2 className="h-4 w-4" aria-hidden />
+              </div>
+              <div>
+                <h3 className="text-body font-medium text-foreground">Delete account data</h3>
+                <p className="text-caption text-muted-foreground">
+                  Permanently deletes all of your data in Orb OS — goals, tasks, habits, routines and activity
+                  history. This cannot be undone, so export your data first if you want to keep a copy.
+                </p>
+              </div>
+            </div>
+            <p className="text-caption text-muted-foreground">
+              Your sign-in account itself is not deleted here. Removing it needs a Supabase Edge Function
+              (service_role key) or the Supabase dashboard — until that is done separately, you can still sign
+              in, into an empty account.
+            </p>
+            {!deleteArmed ? (
+              <Button variant="destructive" size="sm" onClick={() => setDeleteArmed(true)}>
+                Delete my account data…
+              </Button>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-caption text-foreground">
+                  To confirm, type <span className="font-semibold">{DELETE_CONFIRM_PHRASE}</span> below. Every
+                  row this account owns will be deleted.
+                </p>
+                <Input
+                  value={deleteConfirm}
+                  onChange={(e) => setDeleteConfirm(e.target.value)}
+                  placeholder={DELETE_CONFIRM_PHRASE}
+                  aria-label="Type DELETE to confirm account deletion"
+                />
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setDeleteArmed(false);
+                      setDeleteConfirm('');
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={handleDeleteAccount}
+                    disabled={deleteConfirm !== DELETE_CONFIRM_PHRASE || deleting}
+                  >
+                    {deleting ? 'Deleting…' : 'Delete everything'}
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>

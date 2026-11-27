@@ -48,7 +48,7 @@ export function NotificationsMenu() {
               const overdue = isOverdueDate(task.dueDate, today);
               return (
                 <li key={task.id}>
-                  <Link href="/tasks" className="block px-4 py-3 transition-colors hover:bg-secondary">
+                  <Link href={`/tasks?task=${task.id}`} className="block px-4 py-3 transition-colors hover:bg-secondary">
                     <p className="truncate text-body font-medium text-foreground">{task.title}</p>
                     <p className={cn('text-caption', overdue ? 'text-destructive' : 'text-muted-foreground')}>
                       {overdue ? 'Overdue' : 'Due today'}

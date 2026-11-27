@@ -45,7 +45,6 @@ export function useAuth() {
           id: authUser.id,
           name: authUser.name,
           email: authUser.email,
-          avatarUrl: null,
           bio: null,
           theme: 'system',
           dateFormat: 'MMM d, yyyy',

@@ -6,6 +6,7 @@ import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { NAV_ITEMS } from '@/config/navigation';
 import { BrandMark } from '@/components/layout/brand-mark';
+import { useAuth } from '@/hooks/use-auth';
 import { cn } from '@/lib/utils';
 
 interface SidebarContentProps {
@@ -16,6 +17,13 @@ interface SidebarContentProps {
 
 export function SidebarContent({ collapsed = false, onToggleCollapse, onNavigate }: SidebarContentProps) {
   const pathname = usePathname();
+  const { user } = useAuth();
+  /* The footer shows the signed-in user, not a hardcoded identity. While
+     the profile is still loading the name falls back to a neutral label and
+     the initial is taken from whatever name is shown, so the two never
+     disagree. */
+  const displayName = user?.name?.trim() || 'Your profile';
+  const initial = displayName.charAt(0).toUpperCase();
 
   return (
     <div className="flex h-full flex-col">
@@ -27,7 +35,7 @@ export function SidebarContent({ collapsed = false, onToggleCollapse, onNavigate
               <span className="font-display text-[0.78rem] font-normal uppercase tracking-[0.24em] text-foreground">Personal</span>{' '}
               <span className="font-display text-[0.78rem] font-normal uppercase tracking-[0.24em] text-primary">OS</span>
             </p>
-            <p className="mt-1.5 truncate text-[0.58rem] font-semibold uppercase tracking-[0.28em] text-muted-foreground/80">Student&nbsp;Workspace</p>
+            <p className="mt-1.5 truncate text-[0.58rem] font-semibold uppercase tracking-[0.28em] text-muted-foreground/80">Personal&nbsp;Workspace</p>
           </div>
         )}
       </div>
@@ -47,8 +55,8 @@ export function SidebarContent({ collapsed = false, onToggleCollapse, onNavigate
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
                 collapsed && 'justify-center px-0',
                 active
-                  ? 'bg-[#1B2530] text-foreground shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]'
-                  : 'text-muted-foreground hover:bg-[#161E28] hover:text-foreground',
+                  ? 'bg-secondary text-foreground shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
               )}
             >
               {active && (
@@ -84,12 +92,12 @@ export function SidebarContent({ collapsed = false, onToggleCollapse, onNavigate
             collapsed && 'justify-center',
           )}
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-[#3B4757] bg-[#1B2530] text-caption font-bold text-primary">
-            S
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-border bg-secondary text-caption font-bold text-primary">
+            {initial}
           </span>
           {!collapsed && (
             <span className="min-w-0">
-              <span className="block truncate text-body font-medium text-foreground">Student</span>
+              <span className="block truncate text-body font-medium text-foreground">{displayName}</span>
               <span className="block truncate text-caption text-muted-foreground">View profile</span>
             </span>
           )}

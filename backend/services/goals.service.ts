@@ -1,4 +1,5 @@
 import { requireUserId } from '../lib/current-user';
+import { computeGoalProgressValue } from '../lib/goal-progress';
 import { NotFoundError } from '../lib/errors';
 import { getSupabase } from '../lib/supabase';
 import {
@@ -23,6 +24,11 @@ export interface GoalInput {
   status: GoalStatus;
   startDate: string | null;
   targetDate: string | null;
+  /** Starting manual progress (0-100). Stored in `manual_progress` and
+   * only meaningful for a goal with no milestones and no linked tasks;
+   * otherwise the shared progress rule (see backend/lib/goal-progress.ts)
+   * derives `progress`. Defaults to 0. */
+  progress?: number;
 }
 
 export interface GoalPatch extends Partial<GoalInput> {
@@ -58,17 +64,41 @@ async function fetchMilestoneRow(id: string, userId: string): Promise<MilestoneR
 }
 
 /**
- * Single source of truth for milestone-derived progress. Called after every
- * milestone create/toggle/delete. Goals without milestones keep their manual
- * progress. Archived goals keep their status; active and completed goals move
- * between each other on progress (100% completes, below 100% reopens).
+ * Single source of truth for stored goal progress. Called after every
+ * milestone create/toggle/delete and after a manual progress update. The
+ * percentage itself comes from the one shared rule in
+ * backend/lib/goal-progress.ts (milestones-% -> linked-task-% -> manual),
+ * so the server and the UI can no longer disagree. Goals with neither
+ * milestones nor linked tasks keep their manual progress — the manual value
+ * lives in its own `manual_progress` column, so a derived recalc can never
+ * overwrite it; when the derived source disappears the stored `progress`
+ * is restored to it. Archived goals keep their status; active and
+ * completed goals move between each other on progress (100% completes,
+ * below 100% reopens).
+ *
+ * Note: task completion does not trigger a recalc (yet) — the UI computes
+ * linked-task-% live from the task list, so the displayed percentage is
+ * always current; only the stored manual fallback is untouched by it.
  */
 async function recalcGoalProgress(goalId: string, userId: string): Promise<void> {
   const goal = await requireGoalRow(goalId, userId);
-  const milestones = goal.goal_milestones ?? [];
-  if (milestones.length === 0) return;
-  const done = milestones.filter((m) => m.completed).length;
-  const progress = Math.round((done / milestones.length) * 100);
+  const { data: taskRows, error: tasksError } = await getSupabase()
+    .from('tasks')
+    .select('id,status,parent_task_id')
+    .eq('goal_id', goalId)
+    .eq('user_id', userId);
+  if (tasksError) throw toApiError(tasksError);
+  const linkedTasks = ((taskRows ?? []) as { status: string; parent_task_id: string | null }[]).filter(
+    (t) => t.parent_task_id === null,
+  );
+  const { percent: progress, source } = computeGoalProgressValue({
+    milestones: goal.goal_milestones ?? [],
+    linkedTasks,
+    manualProgress: goal.manual_progress,
+  });
+  // Manual source with nothing drifted: the stored value already is the
+  // manual value, so there is nothing to write.
+  if (source === 'manual' && goal.progress === progress) return;
   const update: Record<string, unknown> = {
     progress,
     updated_at: new Date().toISOString(),
@@ -130,7 +160,8 @@ export async function createGoal(input: GoalInput): Promise<Goal> {
         status: values.status,
         start_date: values.startDate,
         target_date: values.targetDate,
-        progress: 0,
+        progress: values.progress ?? 0,
+        manual_progress: values.progress ?? 0,
       })
       .select('*, goal_milestones(*)')
       .single(),
@@ -162,11 +193,11 @@ export async function updateGoal(id: string, patch: GoalPatch): Promise<void> {
   if (values.startDate !== undefined) update.start_date = values.startDate;
   if (values.targetDate !== undefined) update.target_date = values.targetDate;
   if (values.progress !== undefined) {
-    update.progress = values.progress;
-    if (values.status === undefined && current.status !== 'archived') {
-      if (values.progress === 100 && current.status === 'active') update.status = 'completed';
-      else if (values.progress < 100 && current.status === 'completed') update.status = 'active';
-    }
+    // The input progress is the MANUAL value: it is stored in its own
+    // column and the display `progress` is recomputed below from the
+    // shared rule (a derived source wins over it when milestones or
+    // linked tasks exist).
+    update.manual_progress = values.progress;
   }
   if (values.status !== undefined) update.status = values.status;
   if (Object.keys(update).length > 1) {
@@ -185,6 +216,13 @@ export async function updateGoal(id: string, patch: GoalPatch): Promise<void> {
       title: `Completed goal "${current.title}"`,
       description: current.description || null,
     });
+  }
+  if (values.progress !== undefined) {
+    // Recompute the stored display progress from the shared rule. (The
+    // recalc also owns the status flip and the goal_completed log for a
+    // progress-driven completion, and reads the row fresh so it sees the
+    // manual value just written.)
+    await recalcGoalProgress(goalId, userId);
   }
 }
 

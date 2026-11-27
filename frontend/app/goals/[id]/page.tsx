@@ -5,7 +5,9 @@ export const dynamic = 'force-dynamic';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useGoal } from '@/hooks/use-planner-data';
+import { useGoal, useTasks } from '@/hooks/use-planner-data';
+import { computeGoalProgress } from '@/features/goals/utils/goal-progress';
+import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -23,19 +25,23 @@ import { TaskFormDialog } from '@/features/tasks/components/task-form-dialog';
 import { useRouter } from 'next/navigation';
 import { notFound } from 'next/navigation';
 import { Target, Plus, Edit, Trash2, CheckCircle2, Clock, Calendar, ArrowLeft } from 'lucide-react';
-import type { Goal, Milestone } from '@backend/types/planner';
+import type { Goal, Milestone, Task } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
 
 export default function GoalDetailPage({ params, searchParams }: { params: { id: string }; searchParams: { [key: string]: string | string[] | undefined } }) {
   const { version, notifyDataChanged } = useDataRefresh();
   const goal = useGoal(params.id);
+  // M2: progress is one shared rule (milestones-% -> linked-task-% -> manual),
+  // so the detail page needs the tasks too — for the progress and the list.
+  const tasks = useTasks();
   const [openEdit, setOpenEdit] = useState(false);
   const [openTask, setOpenTask] = useState(false);
   const [openMilestone, setOpenMilestone] = useState(false);
   const [editingMilestone, setEditingMilestone] = useState<Milestone | null>(null);
+  const [pendingDeleteMilestone, setPendingDeleteMilestone] = useState<Milestone | null>(null);
   const router = useRouter();
 
-  if (goal.loading) {
+  if (goal.loading || tasks.loading) {
     return (
       <div className="space-y-6">
         <PageHeader title="Goal" description="" />
@@ -46,14 +52,31 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
     );
   }
 
-  if (goal.error || !goal.data) {
+  // M13: a transient load failure is not a 404 — show an error/retry panel.
+  // Only a successful load with no goal is "not found".
+  if (goal.error) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Goal" description="" />
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
+          <p className="font-medium">Unable to load this goal.</p>
+          <p className="text-sm">{goal.error}</p>
+          <Button onClick={() => notifyDataChanged()} size="sm">Retry</Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!goal.data) {
     notFound();
   }
 
   const g = goal.data;
-  const milestoneProgress = g.milestones.length > 0
-    ? Math.round((g.milestones.filter((m) => m.completed).length / g.milestones.length) * 100)
-    : g.progress;
+  // M2: one shared progress rule — milestones-% -> linked-task-% -> manual.
+  const goalProgress = computeGoalProgress(g, tasks.data ?? []).percent;
+  const linkedTasks: Task[] = (tasks.data ?? []).filter(
+    (t) => t.goalId === g.id && t.parentTaskId === null,
+  );
 
   return (
     <>
@@ -67,6 +90,31 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
         }}
         goalId={g.id}
         milestone={editingMilestone}
+      />
+      {/* M10: milestone delete uses the shared ConfirmDialog, not window.confirm. */}
+      <ConfirmDialog
+        open={pendingDeleteMilestone !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDeleteMilestone(null);
+        }}
+        title="Delete milestone?"
+        description={
+          pendingDeleteMilestone
+            ? `Delete "${pendingDeleteMilestone.title}"? This cannot be undone.`
+            : 'Delete this milestone? This cannot be undone.'
+        }
+        confirmLabel="Delete milestone"
+        onConfirm={async () => {
+          const milestone = pendingDeleteMilestone;
+          if (!milestone) return;
+          try {
+            await deleteMilestone(milestone.id);
+            notifyDataChanged();
+            toast.success('Milestone deleted');
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Could not delete the milestone');
+          }
+        }}
       />
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -130,9 +178,9 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-body font-medium text-foreground">Progress</span>
-                    <span className="text-body font-medium text-foreground">{milestoneProgress}%</span>
+                    <span className="text-body font-medium text-foreground">{goalProgress}%</span>
                   </div>
-                  <Progress value={milestoneProgress} className="h-3" />
+                  <Progress value={goalProgress} className="h-3" />
                 </div>
               </div>
             </div>
@@ -177,7 +225,7 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
                           <Button variant="ghost" size="icon" className="focus-visible:opacity-100" onClick={(e) => { e.stopPropagation(); editMilestone(m); }} aria-label="Edit milestone">
                             <Edit className="h-3.5 w-3.5" />
                           </Button>
-                          <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); deleteMilestoneConfirmed(m.id); }} aria-label="Delete milestone" className="text-muted-foreground hover:text-destructive focus-visible:opacity-100">
+                          <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); setPendingDeleteMilestone(m); }} aria-label="Delete milestone" className="text-muted-foreground hover:text-destructive focus-visible:opacity-100">
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
                         </div>
@@ -198,6 +246,28 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
                 <p className="text-caption text-muted-foreground text-sm mb-3">
                   Tasks associated with this goal roll up into its progress.
                 </p>
+                {tasks.error ? (
+                  <p className="text-sm text-destructive mb-3">
+                    Could not load linked tasks: {tasks.error}
+                  </p>
+                ) : linkedTasks.length === 0 ? (
+                  <p className="text-body text-muted-foreground mb-3">
+                    No tasks linked to this goal yet.
+                  </p>
+                ) : (
+                  <ul className="space-y-2 mb-3">
+                    {linkedTasks.map((t) => (
+                      <li key={t.id} className="flex items-center justify-between gap-3 p-2.5 rounded-lg border border-transparent hover:bg-secondary/50 transition-colors">
+                        <span className={cn('block min-w-0 flex-1 truncate text-body', t.status === 'completed' && 'text-muted-foreground line-through')}>
+                          {t.title}
+                        </span>
+                        <span className="shrink-0 text-caption text-muted-foreground">
+                          {t.status === 'completed' ? 'Done' : t.dueDate ? `Due ${t.dueDate}` : 'No due date'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <Button variant="outline" onClick={() => setOpenTask(true)} className="w-full gap-1.5">
                   <Plus className="h-4 w-4" aria-hidden /> Create linked task
                 </Button>
@@ -249,18 +319,6 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
   function editMilestone(m: Milestone) {
     setEditingMilestone(m);
     setOpenMilestone(true);
-  }
-
-  async function deleteMilestoneConfirmed(id: string) {
-    if (window.confirm('Delete this milestone?')) {
-      try {
-        await deleteMilestone(id);
-        notifyDataChanged();
-        toast.success('Milestone deleted');
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : 'Could not delete the milestone');
-      }
-    }
   }
 }
 

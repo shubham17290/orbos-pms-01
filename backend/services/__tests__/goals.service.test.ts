@@ -172,6 +172,7 @@ function goalRow(overrides: Partial<Row> = {}): Row {
     start_date: null,
     target_date: null,
     progress: 50,
+    manual_progress: 50,
     created_at: '2026-11-20T00:00:00.000Z',
     updated_at: '2026-11-20T00:00:00.000Z',
     ...overrides,
@@ -284,6 +285,9 @@ describe('updateGoal', () => {
   });
 
   it('completes the goal at 100% progress and logs it, and reopens it below 100%', async () => {
+    // No milestones/tasks here: the manual value is the progress source,
+    // so setting it to 100 completes the goal (milestones would win).
+    tables.goal_milestones = [];
     await updateGoal(GOAL_ID, { progress: 100 });
     let stored = tables.goals.find((row) => row.id === GOAL_ID)!;
     expect(stored.progress).toBe(100);

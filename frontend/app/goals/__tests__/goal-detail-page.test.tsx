@@ -22,10 +22,12 @@ vi.mock('@backend/services/goals.service', () => ({
 
 const useGoalMock = vi.fn();
 const useGoalsMock = vi.fn();
+const useTasksMock = vi.fn();
 
 vi.mock('@/hooks/use-planner-data', () => ({
   useGoal: (...args: unknown[]) => useGoalMock(...args),
   useGoals: (...args: unknown[]) => useGoalsMock(...args),
+  useTasks: (...args: unknown[]) => useTasksMock(...args),
 }));
 
 vi.mock('@/hooks/use-data-refresh', () => ({
@@ -60,6 +62,7 @@ const goalFixture: Goal = {
   startDate: '2026-01-01',
   targetDate: '2026-12-31',
   progress: 0,
+  manualProgress: 0,
   milestones: [milestoneFixture],
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
@@ -69,6 +72,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   useGoalMock.mockReturnValue({ loading: false, error: null, data: goalFixture });
   useGoalsMock.mockReturnValue({ loading: false, error: null, data: [] });
+  useTasksMock.mockReturnValue({ loading: false, error: null, data: [] });
   createMilestone.mockResolvedValue({ ...milestoneFixture, id: 'm-2', title: 'First draft' });
   updateMilestone.mockResolvedValue(undefined);
   deleteMilestone.mockResolvedValue(undefined);

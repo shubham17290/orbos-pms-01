@@ -43,6 +43,7 @@ function toFormValues(goal: Goal | null): GoalFormValues {
     status: (goal?.status ?? 'active') as GoalFormValues['status'],
     startDate: goal?.startDate ?? '',
     targetDate: goal?.targetDate ?? '',
+    progress: goal?.progress ?? 0,
   };
 }
 
@@ -55,6 +56,7 @@ function toGoalInput(values: GoalFormValues): GoalInput {
     status: values.status as any,
     startDate: values.startDate || null,
     targetDate: values.targetDate || null,
+    progress: values.progress,
   };
 }
 
@@ -74,7 +76,10 @@ function GoalForm({ goal, onDone }: { goal: Goal | null; onDone: () => void }) {
     setSaving(true);
     try {
       if (goal?.id) {
-        await updateGoal(goal.id, toGoalInput(values));
+        // A goal with milestones derives its progress from them; sending the
+        // manual field would overwrite the stored value with a stale one.
+        const { progress, ...rest } = toGoalInput(values);
+        await updateGoal(goal.id, goal.milestones.length > 0 ? rest : { ...rest, progress });
         toast.success('Goal updated');
       } else {
         await createGoal(toGoalInput(values));
@@ -229,6 +234,37 @@ function GoalForm({ goal, onDone }: { goal: Goal | null; onDone: () => void }) {
               )}
             />
           </div>
+
+          {/* M2: manual progress is only editable for a milestone-less goal
+              (new goals have no milestones yet). With milestones, progress is
+              derived from them — see backend/lib/goal-progress.ts. */}
+          {(!goal || goal.milestones.length === 0) && (
+            <FormField
+              control={form.control}
+              name="progress"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Progress (%)</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={100}
+                      inputMode="numeric"
+                      {...field}
+                      value={field.value}
+                      onChange={(e) =>
+                        field.onChange(
+                          Number.isNaN(e.target.valueAsNumber) ? 0 : e.target.valueAsNumber,
+                        )
+                      }
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          )}
 
           <DialogFooter className="gap-2 sm:gap-2">
             <Button type="button" variant="outline" onClick={onDone} disabled={saving}>
