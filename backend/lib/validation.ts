@@ -127,6 +127,10 @@ export const goalInputSchema = z
     status: z.enum(goalStatusValues),
     startDate: nullableDateSchema,
     targetDate: nullableDateSchema,
+    // M2: the goal form carries a manual progress field (0-100) so a
+    // milestone-less goal's progress can be set in the UI; new goals start
+    // at 0 when it is omitted.
+    progress: z.number().int('Progress must be a whole number').min(0).max(100).optional(),
   })
   .refine((v) => !v.startDate || !v.targetDate || v.targetDate >= v.startDate, {
     message: 'Target date cannot be before the start date',
@@ -167,26 +171,44 @@ export const milestonePatchSchema = z.object({
 
 export const habitFrequencySchema = z.enum(['daily', 'weekly'] as [HabitFrequency, ...HabitFrequency[]]);
 
-export const habitInputSchema = z.object({
-  name: titleSchema,
-  description: descriptionSchema,
-  category: categorySchema,
-  frequency: habitFrequencySchema,
-  targetDays: z.array(z.number().int().min(0).max(6)).max(7),
-  startDate: dateSchema,
-  reminderPreference: z.boolean(),
-});
+export const habitInputSchema = z
+  .object({
+    name: titleSchema,
+    description: descriptionSchema,
+    category: categorySchema,
+    frequency: habitFrequencySchema,
+    targetDays: z.array(z.number().int().min(0).max(6)).max(7),
+    startDate: dateSchema,
+    reminderPreference: z.boolean(),
+  })
+  // M4: a weekly habit with no target days can never be checked off
+  // (isApplicable is `targetDays.includes(today)`), so require >= 1 day.
+  .refine((v) => v.frequency !== 'weekly' || v.targetDays.length > 0, {
+    message: 'Choose at least one target day for a weekly habit',
+    path: ['targetDays'],
+  });
 
-export const habitPatchSchema = z.object({
-  name: titleSchema.optional(),
-  description: descriptionSchema.optional(),
-  category: categorySchema.optional(),
-  frequency: habitFrequencySchema.optional(),
-  targetDays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
-  startDate: dateSchema.optional(),
-  reminderPreference: z.boolean().optional(),
-  active: z.boolean().optional(),
-});
+export const habitPatchSchema = z
+  .object({
+    name: titleSchema.optional(),
+    description: descriptionSchema.optional(),
+    category: categorySchema.optional(),
+    frequency: habitFrequencySchema.optional(),
+    targetDays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+    startDate: dateSchema.optional(),
+    reminderPreference: z.boolean().optional(),
+    active: z.boolean().optional(),
+  })
+  // Same M4 rule for the fields the patch itself sets; the mixed cases
+  // (e.g. clearing targetDays on an already-weekly habit) are caught by the
+  // effective-state check in updateHabit, which knows the stored row.
+  .refine(
+    (v) => !(v.frequency === 'weekly' && v.targetDays !== undefined && v.targetDays.length === 0),
+    {
+      message: 'Choose at least one target day for a weekly habit',
+      path: ['targetDays'],
+    },
+  );
 
 export const habitEntrySchema = z.object({
   habitId: uuidSchema,
@@ -211,14 +233,25 @@ export const routineInputSchema = z.object({
   name: titleSchema,
   description: descriptionSchema,
   active: z.boolean(),
-  activities: z.array(routineActivityInputSchema).max(100).optional(),
+  // M5: a routine with zero activities is a "0 steps" card, so at least one
+  // activity is required at creation.
+  activities: z
+    .array(routineActivityInputSchema)
+    .min(1, 'Add at least one activity')
+    .max(100),
 });
 
 export const routinePatchSchema = z.object({
   name: titleSchema.optional(),
   description: descriptionSchema.optional(),
   active: z.boolean().optional(),
-  activities: z.array(routineActivityInputSchema).max(100).optional(),
+  // Replace semantics: a supplied list becomes the full set, so it must not
+  // be empty either (omit `activities` to leave them untouched).
+  activities: z
+    .array(routineActivityInputSchema)
+    .min(1, 'Add at least one activity')
+    .max(100)
+    .optional(),
 });
 
 export const routineActivityPatchSchema = z.object({
@@ -280,7 +313,6 @@ export const changePasswordSchema = z
 export const profilePatchSchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(80).optional(),
   bio: z.string().trim().max(500, 'Keep your bio under 500 characters').nullable().optional(),
-  avatarUrl: z.string().trim().max(500).nullable().optional(),
   theme: z.enum(['light', 'dark', 'system']).optional(),
   dateFormat: z.string().trim().max(20).optional(),
   timeFormat: z.string().trim().max(20).optional(),

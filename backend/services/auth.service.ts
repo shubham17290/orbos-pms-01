@@ -63,7 +63,6 @@ export interface ChangePasswordInput {
 export interface ProfilePatch {
   name?: string;
   bio?: string | null;
-  avatarUrl?: string | null;
   theme?: User['theme'];
   dateFormat?: string;
   timeFormat?: string;
@@ -147,7 +146,6 @@ function userFromAuth(authUser: AuthUser): User {
     id: authUser.id,
     name: authUser.name,
     email: authUser.email,
-    avatarUrl: null,
     bio: null,
     theme: 'system',
     dateFormat: 'MMM d, yyyy',
@@ -187,7 +185,8 @@ export async function signUp(input: SignUpInput): Promise<{ user: User; profileE
   /* With email confirmation on, Supabase deliberately returns a fake user
      with no identities (and sends no email) when the address is already
      registered. Telling the user to "check your inbox" would be a lie. */
-  if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+  const identities = data.user.identities ?? [];
+  if (identities.length === 0) {
     throw new ApiError(
       'account_exists',
       'An account with this email already exists. Sign in, or reset your password if you have forgotten it.',
@@ -359,7 +358,6 @@ export async function updateCurrentUser(patch: ProfilePatch): Promise<User> {
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (values.name !== undefined) update.name = values.name;
   if (values.bio !== undefined) update.bio = values.bio;
-  if (values.avatarUrl !== undefined) update.avatar_url = values.avatarUrl;
   if (values.theme !== undefined) update.theme = values.theme;
   if (values.dateFormat !== undefined) update.date_format = values.dateFormat;
   if (values.timeFormat !== undefined) update.time_format = values.timeFormat;
@@ -392,13 +390,22 @@ export async function requestPasswordReset(email: string): Promise<void> {
  * when it is created, so a failed explicit exchange may just mean that
  * auto-detection already won the race — in that case a session exists and
  * the exchange counts as done.
+ *
+ * L13: the session is polled for (default: up to 2 s, checked every 100 ms)
+ * instead of a fixed 500 ms wait — on a slow device the session can appear
+ * just after a fixed wait, and the function used to throw even though
+ * sign-in had succeeded. `timeoutMs` is overridable for tests.
  */
-export async function exchangeAuthCode(code: string): Promise<void> {
+export async function exchangeAuthCode(code: string, timeoutMs = 2000): Promise<void> {
   const { error } = await getSupabase().auth.exchangeCodeForSession(code);
   if (!error) return;
-  await new Promise((resolve) => setTimeout(resolve, 500));
-  const { data } = await getSupabase().auth.getSession();
-  if (data.session) return;
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const { data } = await getSupabase().auth.getSession();
+    if (data.session) return;
+    if (Date.now() >= deadline) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
   throw new ApiError(
     'validation_error',
     'This link is invalid or has expired. Request a new one and try again.',

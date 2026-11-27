@@ -18,7 +18,6 @@ vi.mock('@/hooks/use-data-refresh', () => ({
 }));
 vi.mock('@backend/services/habits.service', () => ({
   fetchHabits: async () => mockFetchAllHabits(),
-  fetchAllHabits: () => mockFetchAllHabits(),
   createHabit: vi.fn(),
   updateHabit: vi.fn(),
   deleteHabit: vi.fn(),

@@ -116,8 +116,12 @@ function LoginForm() {
     }
   };
 
-  const handleResendLink = async () => {
-    const target = email.trim();
+  /* One resend handler for both entry points: the expired-link banner
+     (which resends to the address typed in the form and clears the banner
+     on success) and the unconfirmed-account notice (which resends to the
+     address that just failed to sign in). */
+  const handleResend = async (targetEmail: string, fromExpiredLink: boolean) => {
+    const target = targetEmail.trim();
     if (!target) {
       toast.error('Enter your email above first, then tap Resend.');
       return;
@@ -126,22 +130,12 @@ function LoginForm() {
     try {
       await resendConfirmationEmail(target);
       resendCooldown.start();
-      setLinkError(null);
-      toast.success('Fresh confirmation email sent — check your inbox and open the newest one.');
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not resend the confirmation email');
-    } finally {
-      setResending(false);
-    }
-  };
-
-  const handleResend = async () => {
-    if (!needsConfirmation) return;
-    setResending(true);
-    try {
-      await resendConfirmationEmail(needsConfirmation);
-      resendCooldown.start();
-      toast.success('Confirmation email sent — check your inbox.');
+      if (fromExpiredLink) setLinkError(null);
+      toast.success(
+        fromExpiredLink
+          ? 'Fresh confirmation email sent — check your inbox and open the newest one.'
+          : 'Confirmation email sent — check your inbox.',
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not resend the confirmation email');
     } finally {
@@ -174,7 +168,7 @@ function LoginForm() {
               type="button"
               variant="outline"
               size="sm"
-              onClick={handleResendLink}
+              onClick={() => handleResend(email, true)}
               disabled={resending || resendCooldown.coolingDown}
             >
               {resending
@@ -195,7 +189,7 @@ function LoginForm() {
               type="button"
               variant="outline"
               size="sm"
-              onClick={handleResend}
+              onClick={() => handleResend(needsConfirmation, false)}
               disabled={resending || resendCooldown.coolingDown}
             >
               {resending

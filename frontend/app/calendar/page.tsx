@@ -8,11 +8,11 @@ import { Button } from '@/components/ui/button';
 import { format, startOfMonth, endOfMonth, addMonths, subMonths, eachDayOfInterval, isSameMonth, isSameDay, getDay } from 'date-fns';
 import { TaskFormDialog } from '@/features/tasks/components/task-form-dialog';
 import { formatDateKey, todayKey, formatTimeKey, toDateKey } from '@/lib/dates';
-import { Calendar, Plus, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Calendar, Plus, ChevronLeft, ChevronRight, Target } from 'lucide-react';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
 import { updateTask } from '@backend/services/tasks.service';
-import type { Task } from '@backend/types/planner';
+import type { Goal, Task } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
 import { SectionHeader } from '@/components/shared/section-header';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -63,6 +63,20 @@ export default function CalendarPage() {
     }
   });
 
+  // M12: goal target dates are shown on the calendar too (previously the
+  // goals resource was fetched but never rendered).
+  const goalsByDate = new Map<string, Goal[]>();
+  (goals.data ?? []).forEach((g) => {
+    if (g.targetDate) {
+      const existing = goalsByDate.get(g.targetDate) ?? [];
+      existing.push(g);
+      goalsByDate.set(g.targetDate, existing);
+    }
+  });
+  const dayGoals = goalsByDate.get(selectedDate) ?? [];
+  // Tasks with no due date never appear on the calendar — say so (M12).
+  const undatedCount = taskList.filter((t) => !t.dueDate).length;
+
   const dayTasks = tasksByDate.get(selectedDate) ?? [];
   const isToday = selectedDate === todayKey();
 
@@ -86,7 +100,7 @@ export default function CalendarPage() {
               <ChevronRight className="h-4 w-4" />
             </Button>
             <Button onClick={() => setOpenTask(true)} className="gap-1.5 sm:px-4">
-              <Plus className="h-4 w-4" aria-hidden /> Add event
+              <Plus className="h-4 w-4" aria-hidden /> Add task
             </Button>
           </div>
         </div>
@@ -116,10 +130,12 @@ export default function CalendarPage() {
                   {days.map((day) => {
                     const dateStr = toDateKey(day);
                     const dtasks = tasksByDate.get(dateStr) ?? [];
+                    const dgoals = goalsByDate.get(dateStr) ?? [];
                     const isCurrentMonth = isSameMonth(day, month);
                     const isTodayCal = isSameDay(day, new Date());
                     const isSelected = dateStr === selectedDate;
                     const hasTasks = dtasks.length > 0;
+                    const hasGoals = dgoals.length > 0;
 
                     return (
                       <div
@@ -143,6 +159,16 @@ export default function CalendarPage() {
                             ))}
                             {dtasks.length > 3 && (
                               <span className="text-[10px] font-medium text-primary">{dtasks.length - 3}</span>
+                            )}
+                          </div>
+                        )}
+                        {hasGoals && !isSelected && (
+                          <div className="flex gap-0.5" title={`${dgoals.length} goal${dgoals.length !== 1 ? 's' : ''} due`}>
+                            {dgoals.slice(0, 3).map((g) => (
+                              <div key={g.id} className="h-1.5 w-1.5 rounded-full bg-warning" />
+                            ))}
+                            {dgoals.length > 3 && (
+                              <span className="text-[10px] font-medium text-warning">{dgoals.length - 3}</span>
                             )}
                           </div>
                         )}
@@ -217,6 +243,26 @@ export default function CalendarPage() {
                       </li>
                     ))}
                   </ul>
+                )}
+                {dayGoals.length > 0 && (
+                  <div className="mt-6">
+                    <h3 className="mb-2 flex items-center gap-2 text-body font-medium text-foreground">
+                      <Target className="h-4 w-4 text-warning" aria-hidden /> Goals due
+                    </h3>
+                    <ul className="space-y-2">
+                      {dayGoals.map((goal) => (
+                        <li key={goal.id} className="p-3 rounded-lg border border-border bg-card">
+                          <h4 className="text-body font-medium truncate">{goal.title}</h4>
+                          <p className="mt-1 text-caption text-muted-foreground truncate">{goal.description}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {undatedCount > 0 && (
+                  <p className="mt-4 text-caption text-muted-foreground">
+                    Note: {undatedCount} task{undatedCount !== 1 ? 's have' : ' has'} no due date and {undatedCount !== 1 ? 'don’t' : 'doesn’t'} appear on the calendar.
+                  </p>
                 )}
               </CardContent>
             </Card>

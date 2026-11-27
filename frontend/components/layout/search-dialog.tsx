@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CheckSquare, Target } from 'lucide-react';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
@@ -42,12 +43,18 @@ export function SearchDialog({ open, onOpenChange }: SearchDialogProps) {
 function SearchResults({ onNavigate }: { onNavigate: (href: string) => void }) {
   const goals = useGoals();
   const tasks = useTasks();
+  /* Each section shows at most 10 rows; "Show all" expands that section in
+     place. Without the cap a large task list renders hundreds of rows. */
+  const [showAllTasks, setShowAllTasks] = useState(false);
+  const [showAllGoals, setShowAllGoals] = useState(false);
+  const visibleTasks = showAllTasks ? (tasks.data ?? []) : (tasks.data ?? []).slice(0, 10);
+  const visibleGoals = showAllGoals ? (goals.data ?? []) : (goals.data ?? []).slice(0, 10);
 
   return (
     <>
       {tasks.data && tasks.data.length > 0 && (
         <CommandGroup heading="Tasks">
-          {tasks.data.map((task) => (
+          {visibleTasks.map((task) => (
             <CommandItem
               key={task.id}
               value={`task ${task.title} ${task.category}`}
@@ -60,16 +67,26 @@ function SearchResults({ onNavigate }: { onNavigate: (href: string) => void }) {
               )}
             </CommandItem>
           ))}
+          {!showAllTasks && tasks.data.length > 10 && (
+            <CommandItem value="show all tasks" onSelect={() => setShowAllTasks(true)}>
+              <span className="text-caption font-medium text-primary">Show all {tasks.data.length} tasks</span>
+            </CommandItem>
+          )}
         </CommandGroup>
       )}
       {goals.data && goals.data.length > 0 && (
         <CommandGroup heading="Goals">
-          {goals.data.map((goal) => (
+          {visibleGoals.map((goal) => (
             <CommandItem key={goal.id} value={`goal ${goal.title} ${goal.category}`} onSelect={() => onNavigate(`/goals/${goal.id}`)}>
               <Target className="mr-2 h-4 w-4 text-muted-foreground" aria-hidden />
               <span className="block truncate">{goal.title}</span>
             </CommandItem>
           ))}
+          {!showAllGoals && goals.data.length > 10 && (
+            <CommandItem value="show all goals" onSelect={() => setShowAllGoals(true)}>
+              <span className="text-caption font-medium text-primary">Show all {goals.data.length} goals</span>
+            </CommandItem>
+          )}
         </CommandGroup>
       )}
     </>

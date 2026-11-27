@@ -23,7 +23,13 @@ export interface Goal {
   status: GoalStatus;
   startDate: string | null;
   targetDate: string | null;
+  /** Current display progress (0-100): derived from milestones/tasks when
+   * they exist, otherwise the manual value below. */
   progress: number;
+  /** The user's own manual progress setting (0-100). Stored separately
+   * (M2) so derived recalcs that overwrite `progress` can never destroy
+   * the value the rule falls back to. */
+  manualProgress: number;
   milestones: Milestone[];
   createdAt: string;
   updatedAt: string;
@@ -125,7 +131,6 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  avatarUrl: string | null;
   bio: string | null;
   theme: 'light' | 'dark' | 'system';
   dateFormat: string;

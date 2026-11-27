@@ -1,5 +1,5 @@
 import { requireUserId } from '../lib/current-user';
-import { NotFoundError, ValidationError } from '../lib/errors';
+import { ApiError, NotFoundError, ValidationError } from '../lib/errors';
 import { getSupabase } from '../lib/supabase';
 import {
   parseInput,
@@ -27,7 +27,8 @@ export interface RoutineInput {
   name: string;
   description: string;
   active: boolean;
-  activities?: RoutineActivityInput[];
+  // M5: at least one activity is required (routineInputSchema enforces it).
+  activities: RoutineActivityInput[];
 }
 
 export type RoutinePatch = Partial<RoutineInput> & { active?: boolean };
@@ -106,6 +107,15 @@ export async function fetchRoutine(id: string): Promise<Routine | null> {
   return row ? mapRoutine(row) : null;
 }
 
+/**
+ * M14 — these multi-step operations are NOT transactional. The Supabase JS
+ * client has no multi-statement transactions, so each function below uses
+ * compensating cleanup on failure: it restores the previous state
+ * best-effort, logs the partial state, and throws instead of returning
+ * success with half-applied changes. True atomicity would need a Postgres
+ * function called via `rpc` — a follow-up that requires deploying the
+ * function to the live database.
+ */
 export async function createRoutine(input: RoutineInput): Promise<Routine> {
   const values = parseInput(routineInputSchema, input, 'Routine');
   const userId = await requireUserId();
@@ -121,7 +131,23 @@ export async function createRoutine(input: RoutineInput): Promise<Routine> {
       .select('*')
       .single(),
   ) as RoutineRow;
-  await insertActivities(row.id, userId, values.activities ?? []);
+  try {
+    await insertActivities(row.id, userId, values.activities);
+  } catch (error) {
+    // Compensating cleanup: without its activities the routine would be an
+    // orphan "0 steps" row, so delete it instead of returning success.
+    const { error: cleanupError } = await getSupabase()
+      .from('routines')
+      .delete()
+      .eq('id', row.id)
+      .eq('user_id', userId);
+    if (cleanupError) {
+      console.error(
+        `[orb-os] createRoutine: activities insert failed for routine ${row.id} and orphan cleanup also failed (${toApiError(cleanupError).message}); routine left without activities`,
+      );
+    }
+    throw error;
+  }
   const full = await fetchRoutineRow(row.id, userId);
   return mapRoutine(full ?? { ...row, routine_activities: [] });
 }
@@ -130,7 +156,7 @@ export async function updateRoutine(id: string, patch: RoutinePatch): Promise<vo
   const routineId = parseInput(uuidSchema, id, 'Routine id');
   const values = parseInput(routinePatchSchema, patch, 'Routine');
   const userId = await requireUserId();
-  await requireRoutineRow(routineId, userId);
+  const current = await requireRoutineRow(routineId, userId);
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (values.name !== undefined) update.name = values.name;
   if (values.description !== undefined) update.description = values.description;
@@ -144,13 +170,34 @@ export async function updateRoutine(id: string, patch: RoutinePatch): Promise<vo
   if (values.activities !== undefined) {
     // Replace semantics: the supplied list becomes the routine's full set of
     // activities, ordered as given. Omit `activities` to leave them untouched.
+    // Snapshot the old activities first (M14): if the new insert fails, the
+    // delete below has already removed them, so restore them best-effort
+    // instead of leaving the routine with no activities.
+    const snapshot: RoutineActivityInput[] = (current.routine_activities ?? [])
+      .slice()
+      .sort((a, b) => a.order - b.order)
+      .map((a) => ({
+        title: a.title,
+        durationMinutes: a.duration_minutes,
+      }));
     const { error: deleteError } = await getSupabase()
       .from('routine_activities')
       .delete()
       .eq('routine_id', routineId)
       .eq('user_id', userId);
     if (deleteError) throw toApiError(deleteError);
-    await insertActivities(routineId, userId, values.activities);
+    try {
+      await insertActivities(routineId, userId, values.activities);
+    } catch (insertError) {
+      try {
+        await insertActivities(routineId, userId, snapshot);
+      } catch (restoreError) {
+        console.error(
+          `[orb-os] updateRoutine: replacement activities insert failed for routine ${routineId} and restoring the ${snapshot.length} previous activities also failed (${toApiError(restoreError).message}); routine left with no activities`,
+        );
+      }
+      throw insertError;
+    }
   }
 }
 
@@ -235,13 +282,42 @@ export async function reorderRoutineActivities(routineId: string, orderedIds: st
   if (orderedIds.length !== currentIds.length || currentIds.some((current) => !seen.has(current))) {
     throw new ValidationError('orderedIds must list every activity of the routine exactly once.');
   }
+  // M14: per-row updates are not atomic, so remember the original orders to
+  // restore them best-effort if a later row fails mid-reorder.
+  const originalOrders = new Map(
+    (routine.routine_activities ?? []).map((a) => [a.id, a.order] as const),
+  );
   for (let index = 0; index < orderedIds.length; index += 1) {
     const { error } = await getSupabase()
       .from('routine_activities')
       .update({ order: index + 1 })
       .eq('id', orderedIds[index])
       .eq('user_id', userId);
-    if (error) throw toApiError(error);
+    if (error) {
+      const apiError = toApiError(error);
+      try {
+        // Indexed loop (not for...of over the Map): the tsconfig target
+        // predates ES2015 iteration, so Map iteration does not typecheck.
+        const restoreList = Array.from(originalOrders.entries());
+        for (let i = 0; i < restoreList.length; i += 1) {
+          const [activityId, order] = restoreList[i];
+          const { error: restoreError } = await getSupabase()
+            .from('routine_activities')
+            .update({ order })
+            .eq('id', activityId)
+            .eq('user_id', userId);
+          if (restoreError) throw toApiError(restoreError);
+        }
+      } catch (restoreError) {
+        console.error(
+          `[orb-os] reorderRoutineActivities: reorder of routine ${id} failed after ${index} of ${orderedIds.length} updates and restoring the original order also failed (${toApiError(restoreError).message}); activities left partially reordered`,
+        );
+      }
+      throw new ApiError(
+        'database_error',
+        `Could not reorder the routine's activities (${apiError.message}); the previous order was restored.`,
+      );
+    }
   }
   await touchRoutine(id, userId);
 }

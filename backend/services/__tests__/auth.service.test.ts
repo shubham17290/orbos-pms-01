@@ -24,7 +24,7 @@ import {
 vi.mock('../../lib/supabase', () => ({ getSupabase: vi.fn() }));
 
 const USER_ID = '11111111-1111-4111-8111-111111111111';
-const AUTH_USER = { id: USER_ID, email: 'ada@example.com', user_metadata: { name: 'Ada' } };
+const AUTH_USER = { id: USER_ID, email: 'ada@example.com', user_metadata: { name: 'Ada' }, identities: [{ id: 'identity-1' }] };
 const SESSION = { access_token: 'fake-token', user: AUTH_USER };
 
 type Row = Record<string, unknown>;
@@ -121,7 +121,6 @@ function profileRow(overrides: Partial<Row> = {}): Row {
     id: USER_ID,
     name: 'Ada',
     email: 'ada@example.com',
-    avatar_url: null,
     bio: null,
     theme: 'system',
     date_format: 'MMM d, yyyy',

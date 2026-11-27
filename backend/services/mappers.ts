@@ -37,6 +37,7 @@ export interface GoalRow {
   start_date: string | null;
   target_date: string | null;
   progress: number;
+  manual_progress: number;
   created_at: string;
   updated_at: string;
   goal_milestones?: MilestoneRow[];
@@ -119,7 +120,6 @@ export interface ProfileRow {
   id: string;
   name: string;
   email: string;
-  avatar_url: string | null;
   bio: string | null;
   theme: User['theme'];
   date_format: string;
@@ -151,6 +151,7 @@ export function mapGoal(row: GoalRow): Goal {
     startDate: row.start_date,
     targetDate: row.target_date,
     progress: row.progress,
+    manualProgress: row.manual_progress,
     milestones: (row.goal_milestones ?? []).map(mapMilestone).sort((a, b) => a.position - b.position),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -242,7 +243,6 @@ export function mapProfile(row: ProfileRow): User {
     id: row.id,
     name: row.name,
     email: row.email,
-    avatarUrl: row.avatar_url,
     bio: row.bio,
     theme: row.theme,
     dateFormat: row.date_format,

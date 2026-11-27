@@ -2,14 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
-import { fetchHabits, fetchAllHabits, createHabit, updateHabit, deleteHabit, toggleHabitEntry, fetchHabitEntries, computeStreak } from '@backend/services/habits.service';
+import { fetchHabits, createHabit, updateHabit, deleteHabit, toggleHabitEntry, fetchHabitEntries, computeStreak } from '@backend/services/habits.service';
 import { todayKey, formatDateKey, toDateKey } from '@/lib/dates';
 import { startOfMonth, endOfMonth, eachDayOfInterval, format, isSameMonth, isSameDay, subMonths, addMonths, getDay } from 'date-fns';
 import { Repeat, Plus, Clock, Trash2, Edit, Activity, CheckCircle2, Flame, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -29,6 +30,7 @@ export default function HabitsPage() {
   const [error, setError] = useState<string | null>(null);
   const [openAdd, setOpenAdd] = useState(false);
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
+  const [deletingHabit, setDeletingHabit] = useState<Habit | null>(null);
   const [selectedMonth, setSelectedMonth] = useState(new Date());
   const today = todayKey();
 
@@ -38,7 +40,7 @@ export default function HabitsPage() {
       setLoading(true);
       setError(null);
       try {
-        const hs = await fetchAllHabits();
+        const hs = await fetchHabits();
         if (!active) return;
         setHabits(hs);
         const entriesByHabit: Record<string, HabitEntry[]> = {};
@@ -66,14 +68,17 @@ export default function HabitsPage() {
 
   async function saveHabit(values: {
     name: string; description: string; category: string; frequency: 'daily' | 'weekly';
-    targetDays: number[]; startDate: string; reminderPreference: boolean;
+    targetDays: number[]; startDate: string;
   }) {
     try {
       if (editingHabit) {
+        // reminderPreference is intentionally not touched here: the setting
+        // has no delivery mechanism (M3), so an edit must preserve the
+        // stored value rather than overwrite it from the (removed) checkbox.
         await updateHabit(editingHabit.id, values);
         toast.success('Habit updated');
       } else {
-        await createHabit(values);
+        await createHabit({ ...values, reminderPreference: false });
         toast.success('Habit created');
       }
       notifyDataChanged();
@@ -94,7 +99,6 @@ export default function HabitsPage() {
   }
 
   async function deleteHabitConfirmed(id: string) {
-    if (!window.confirm('Delete this habit and its history?')) return;
     try {
       await deleteHabit(id);
       toast.success('Habit deleted');
@@ -146,6 +150,18 @@ export default function HabitsPage() {
           onSubmit={saveHabit}
         />
       )}
+      <ConfirmDialog
+        open={deletingHabit !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeletingHabit(null);
+        }}
+        title="Delete habit?"
+        description={deletingHabit ? `Delete "${deletingHabit.name}" and its history? This cannot be undone.` : 'Delete this habit and its history? This cannot be undone.'}
+        confirmLabel="Delete"
+        onConfirm={async () => {
+          if (deletingHabit) await deleteHabitConfirmed(deletingHabit.id);
+        }}
+      />
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
@@ -205,26 +221,38 @@ export default function HabitsPage() {
                     }).length;
                     const totalToday = dayHabits.length;
                     const pct = totalToday > 0 ? Math.round((completedToday / totalToday) * 100) : 0;
+                    // The cell toggles the first applicable habit for that day,
+                    // flipping its current state (so a completed habit can be
+                    // un-completed). Future dates cannot be toggled.
+                    const isFuture = dateKey > today;
+                    const toggleTarget = dayHabits[0] ?? null;
+                    const toggleTargetDone = toggleTarget
+                      ? (getHabitEntrySync(toggleTarget.id, dateKey)?.completed ?? false)
+                      : false;
 
                     return (
-                      <div
+                      <button
                         key={dateKey}
+                        type="button"
+                        disabled={isFuture || !toggleTarget}
                         className={cn(
-                          'aspect-square rounded-lg flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors',
+                          'aspect-square rounded-lg flex flex-col items-center justify-center gap-1 transition-colors',
                           !isCurrentMonth && 'text-muted-foreground/40',
                           isTodayCal && 'ring-2 ring-primary',
                           pct > 0 && 'bg-success/10 border border-success/20',
+                          (isFuture || !toggleTarget) && 'cursor-not-allowed opacity-60',
                         )}
                         onClick={() => {
-                          const habit = dayHabits.find(h => {
-                            const entry = getHabitEntrySync(h.id, dateKey);
-                            return !(entry?.completed ?? false);
-                          });
-                          if (habit) {
-                            toggleHabit(habit, dateKey, true);
+                          if (toggleTarget) {
+                            toggleHabit(toggleTarget, dateKey, !toggleTargetDone);
                           }
                         }}
                         title={`${formatDateKey(dateKey, 'MMM d')}: ${completedToday}/${totalToday} complete`}
+                        aria-label={
+                          toggleTarget
+                            ? `${formatDateKey(dateKey, 'MMM d')}: ${completedToday} of ${totalToday} habits complete. Toggle ${toggleTarget.name} ${toggleTargetDone ? 'to incomplete' : 'to complete'}.`
+                            : `${formatDateKey(dateKey, 'MMM d')}: no habits apply on this day.`
+                        }
                       >
                         <div
                           className={cn(
@@ -235,7 +263,7 @@ export default function HabitsPage() {
                         {pct === 100 && totalToday > 0 && (
                           <span className="text-[9px] font-medium text-success">{completedToday}</span>
                         )}
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -331,7 +359,7 @@ export default function HabitsPage() {
                             <Button variant="ghost" size="icon" onClick={() => setEditingHabit(habit)} aria-label="Edit habit">
                               <Edit className="h-4 w-4" />
                             </Button>
-                            <Button variant="ghost" size="icon" onClick={() => deleteHabitConfirmed(habit.id)} aria-label="Delete habit" className="text-muted-foreground hover:text-destructive">
+                            <Button variant="ghost" size="icon" onClick={() => setDeletingHabit(habit)} aria-label="Delete habit" className="text-muted-foreground hover:text-destructive">
                               <Trash2 className="h-4 w-4" />
                             </Button>
                           </div>
@@ -383,97 +411,105 @@ function HabitFormDialog({ open, onOpenChange, habit = null, onSubmit }: { open:
     frequency: (habit?.frequency ?? 'daily') as 'daily' | 'weekly',
     targetDays: habit?.targetDays ?? [],
     startDate: habit?.startDate ?? todayKey(),
-    reminderPreference: habit?.reminderPreference ?? true,
   });
   const [selectedDays, setSelectedDays] = useState<number[]>(habit?.targetDays ?? []);
+  // M4: a weekly habit with no target days can never be checked off, so the
+  // form must require at least one (the backend zod rule is added by
+  // another group; this is the UI side — show the error, block submit).
+  const [targetDaysError, setTargetDaysError] = useState<string | null>(null);
 
-  if (!open) return null;
+  function handleSubmit() {
+    if (formData.frequency === 'weekly' && selectedDays.length === 0) {
+      setTargetDaysError('Select at least one target day for a weekly habit.');
+      return;
+    }
+    onSubmit({ ...formData, targetDays: selectedDays });
+  }
 
   return (
-    <div>
-      <div className="fixed inset-0 z-50 flex items-center justify-center" aria-hidden={!open}>
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm" onClick={() => onOpenChange(false)} />
-        <div className="relative w-full max-w-md mx-4">
-          <Card className="overflow-hidden">
-            <CardHeader>
-              <CardTitle>{habit ? 'Edit habit' : 'New habit'}</CardTitle>
-              <CardDescription>{habit ? 'Update the habit details.' : 'Track a habit you want to build.'}</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <label className="text-caption font-medium text-foreground">Habit name</label>
-                <Input value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="e.g. Read 20 pages" />
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{habit ? 'Edit habit' : 'New habit'}</DialogTitle>
+          <DialogDescription>{habit ? 'Update the habit details.' : 'Track a habit you want to build.'}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <label className="text-caption font-medium text-foreground">Habit name</label>
+            <Input value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="e.g. Read 20 pages" />
+          </div>
+          <div className="space-y-2">
+            <label className="text-caption font-medium text-foreground">Description</label>
+            <Textarea value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} rows={2} placeholder="Optional details" />
+          </div>
+          <div className="space-y-2">
+            <label className="text-caption font-medium text-foreground">Category</label>
+            <Input value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value })} placeholder="e.g. Health" />
+          </div>
+          <div className="space-y-2">
+            <label className="text-caption font-medium text-foreground">Frequency</label>
+            <Select value={formData.frequency} onValueChange={(v) => {
+              setFormData({ ...formData, frequency: v as 'daily' | 'weekly' });
+              if (v === 'daily') {
+                setSelectedDays([]);
+                setTargetDaysError(null);
+              }
+            }}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select frequency" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="daily">Daily</SelectItem>
+                <SelectItem value="weekly">Weekly</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {formData.frequency === 'weekly' && (
+            <div className="space-y-2">
+              <label className="text-caption font-medium text-foreground">Target days</label>
+              <div className="grid grid-cols-7 gap-1">
+                {DAYS.map((day, i) => (
+                  <button
+                    key={day}
+                    type="button"
+                    onClick={() => {
+                      const next = selectedDays.includes(i) ? selectedDays.filter((d) => d !== i) : [...selectedDays, i];
+                      setSelectedDays(next);
+                      setFormData({ ...formData, targetDays: next });
+                      if (next.length > 0) setTargetDaysError(null);
+                    }}
+                    aria-pressed={selectedDays.includes(i)}
+                    aria-label={`Target day ${day}`}
+                    className={cn(
+                      'h-9 w-9 rounded-md flex items-center justify-center text-caption transition-colors',
+                      selectedDays.includes(i) ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
+                    )}
+                  >
+                    {day}
+                  </button>
+                ))}
               </div>
-              <div className="space-y-2">
-                <label className="text-caption font-medium text-foreground">Description</label>
-                <Textarea value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} rows={2} placeholder="Optional details" />
-              </div>
-              <div className="space-y-2">
-                <label className="text-caption font-medium text-foreground">Category</label>
-                <Input value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value })} placeholder="e.g. Health" />
-              </div>
-              <div className="space-y-2">
-                <label className="text-caption font-medium text-foreground">Frequency</label>
-                <Select value={formData.frequency} onValueChange={(v) => {
-                  setFormData({ ...formData, frequency: v as 'daily' | 'weekly' });
-                  if (v === 'daily') setSelectedDays([]);
-                }}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select frequency" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="daily">Daily</SelectItem>
-                    <SelectItem value="weekly">Weekly</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              {formData.frequency === 'weekly' && (
-                <div className="space-y-2">
-                  <label className="text-caption font-medium text-foreground">Target days</label>
-                  <div className="grid grid-cols-7 gap-1">
-                    {DAYS.map((day, i) => (
-                      <button
-                        key={day}
-                        onClick={() => {
-                          const next = selectedDays.includes(i) ? selectedDays.filter((d) => d !== i) : [...selectedDays, i];
-                          setSelectedDays(next);
-                          setFormData({ ...formData, targetDays: next });
-                        }}
-                        className={cn(
-                          'h-9 w-9 rounded-md flex items-center justify-center text-caption transition-colors',
-                          selectedDays.includes(i) ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-                        )}
-                      >
-                        {day}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+              {targetDaysError && (
+                <p role="alert" className="text-sm text-destructive">{targetDaysError}</p>
               )}
-              <div className="space-y-2">
-                <label className="text-caption font-medium text-foreground">Start date</label>
-                <Input type="date" value={formData.startDate} onChange={(e) => setFormData({ ...formData, startDate: e.target.value })} />
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  id="reminder"
-                  type="checkbox"
-                  checked={formData.reminderPreference}
-                  onChange={(e) => setFormData({ ...formData, reminderPreference: e.target.checked })}
-                  className="h-4 w-4 shrink-0"
-                />
-                <label htmlFor="reminder" className="text-caption text-muted-foreground">Enable reminders</label>
-              </div>
-            </CardContent>
-            <CardFooter className="flex gap-2">
-              <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-              <Button onClick={() => onSubmit({ ...formData, targetDays: selectedDays })} disabled={!formData.name.trim()}>
-                {habit ? 'Save changes' : 'Create habit'}
-              </Button>
-            </CardFooter>
-          </Card>
+            </div>
+          )}
+          <div className="space-y-2">
+            <label className="text-caption font-medium text-foreground">Start date</label>
+            <Input type="date" value={formData.startDate} onChange={(e) => setFormData({ ...formData, startDate: e.target.value })} />
+          </div>
+          {/* M3: the "Enable reminders" checkbox was removed — no reminder
+              delivery mechanism exists (no cron, push, or email worker), so
+              the setting did nothing. The habits.reminder_preference column
+              is left untouched; new habits are created with false. */}
         </div>
-      </div>
-    </div>
+        <DialogFooter className="flex gap-2">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button onClick={handleSubmit} disabled={!formData.name.trim()}>
+            {habit ? 'Save changes' : 'Create habit'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

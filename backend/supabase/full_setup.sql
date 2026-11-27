@@ -7,7 +7,7 @@
 --   3. The script ends with NOTIFY pgrst, 'reload schema', so the API
 --      picks up the new tables immediately.
 --
--- WHAT IT DOES: applies the three migrations in order:
+-- WHAT IT DOES: applies the five migrations in order:
 --   1. 20261109131232_create_goals_tasks_schema.sql
 --      goals, goal_milestones, tasks (RLS on, but wide-open anon policies).
 --   2. 20261122120000_add_user_scoping.sql
@@ -17,6 +17,12 @@
 --   3. 20261122120001_create_habits_routines_activity_profiles.sql
 --      profiles, habits, habit_entries, routines, routine_activities,
 --      activity_logs — all owner-scoped with RLS from the start.
+--   4. 20261127120000_drop_avatar_url.sql
+--      drops the unused avatar_url column from profiles (M17: no Storage
+--      bucket exists and no UI ever set it).
+--   5. 20261127120001_add_manual_progress.sql
+--      stores the user's manual goal progress in its own column (M2: the
+--      manual fallback must survive derived recalcs that overwrite progress).
 --
 -- WARNING: run the whole file. Never run migration 1 on its own — it
 -- grants anon full CRUD, and only migration 2 takes that away.
@@ -413,6 +419,55 @@ DROP POLICY IF EXISTS "own_update_activity_logs" ON activity_logs;
 CREATE POLICY "own_update_activity_logs" ON activity_logs FOR UPDATE TO authenticated USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
 DROP POLICY IF EXISTS "own_delete_activity_logs" ON activity_logs;
 CREATE POLICY "own_delete_activity_logs" ON activity_logs FOR DELETE TO authenticated USING (auth.uid() = user_id);
+
+-- ------------------------------------------------------------------
+-- Migration 4: drop the unused avatar_url column from profiles (M17)
+-- ------------------------------------------------------------------
+/*
+# Drop the unused avatar_url column from profiles (M17)
+
+`avatar_url` existed in the schema, the `Profile` type and
+`updateCurrentUser`, but no UI ever set it and no Supabase Storage bucket
+exists for uploads, so it was dead surface in the contract. Removing the
+column keeps the database honest about what the app supports.
+
+- Apply to the live project in the SQL Editor (or `supabase db push`) for
+  the drop to take effect there; re-running is safe (`IF EXISTS`).
+- Avatar support can be re-added later together with a Storage bucket and
+  an upload UI — until then the app renders initials only.
+*/
+
+ALTER TABLE public.profiles DROP COLUMN IF EXISTS avatar_url;
+
+-- ------------------------------------------------------------------
+-- Migration 5: store the user's manual goal progress separately (M2)
+-- ------------------------------------------------------------------
+/*
+# Store the user's manual goal progress separately (M2)
+
+The single progress rule is milestones-% -> linked-task-% -> manual, but
+the manual value lived in the same `progress` column that derived recalcs
+overwrite — so deleting the last milestone destroyed the manual value it
+was supposed to fall back to. `manual_progress` keeps the user's own
+setting; `progress` keeps the current display value (derived when
+milestones or linked tasks exist, otherwise the manual value).
+
+- The DO block makes this a no-op on re-run: the column is only added (and
+  backfilled from `progress`) the first time it is applied.
+- Apply to the live project in the SQL Editor (or `supabase db push`) for
+  the column to exist there.
+*/
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'goals' AND column_name = 'manual_progress'
+  ) THEN
+    ALTER TABLE public.goals ADD COLUMN manual_progress integer NOT NULL DEFAULT 0 CHECK (manual_progress >= 0 AND manual_progress <= 100);
+    UPDATE public.goals SET manual_progress = progress;
+  END IF;
+END $$;
 
 -- Tell PostgREST to reload its schema cache so the new tables are
 -- visible to the API right away (otherwise you get PGRST205 until

@@ -261,7 +261,12 @@ describe('createRoutine', () => {
 
   it('rejects invalid input before touching the database', async () => {
     await expect(
-      createRoutine({ name: '  ', description: '', active: true }),
+      createRoutine({
+        name: '  ',
+        description: '',
+        active: true,
+        activities: [{ title: 'Stretch', durationMinutes: 5 }],
+      }),
     ).rejects.toBeInstanceOf(ValidationError);
     await expect(
       createRoutine({

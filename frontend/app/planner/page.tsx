@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { TaskFormDialog } from '@/features/tasks/components/task-form-dialog';
 import { formatDateKey, todayKey, formatTimeKey, toDateKey } from '@/lib/dates';
-import { Calendar, Clock, List, Target } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, List, Target } from 'lucide-react';
 import { getCurrentUser } from '@backend/services/auth.service';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
@@ -27,6 +27,8 @@ export default function PlannerPage() {
   const [view, setView] = useState<'day' | 'week'>('day');
   const [weekStartsOn, setWeekStartsOn] = useState<0 | 1>(1);
 
+  // Re-read weekStartsOn whenever the global data version changes, so a
+  // change in Settings takes effect without a reload (M11).
   useEffect(() => {
     getCurrentUser()
       .then((u) => {
@@ -35,7 +37,7 @@ export default function PlannerPage() {
       .catch(() => {
         // Keep the default (Monday) when the profile cannot be loaded.
       });
-  }, []);
+  }, [version]);
 
   if (tasks.loading || goals.loading) {
     return (
@@ -97,14 +99,15 @@ export default function PlannerPage() {
           <CardHeader className="pb-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Button variant="outline" size="icon" onClick={() => setSelectedDate(toDateKey(addDays(new Date(selectedDate), -1)))} aria-label="Previous day">
-                  <Clock className="h-4 w-4" />
+                {/* M11: step ±7 days in Week view, ±1 day in Day view. */}
+                <Button variant="outline" size="icon" onClick={() => setSelectedDate(toDateKey(addDays(new Date(selectedDate), view === 'week' ? -7 : -1)))} aria-label={view === 'week' ? 'Previous week' : 'Previous day'}>
+                  <ChevronLeft className="h-4 w-4" />
                 </Button>
                 <h3 className="text-heading font-semibold text-foreground">
                   {view === 'day' ? formatDateKey(selectedDate, 'EEEE, MMM d, yyyy') : `Week of ${formatDateKey(toDateKey(weekStart), 'MMM d')} – ${formatDateKey(toDateKey(weekEnd), 'MMM d, yyyy')}`}
                 </h3>
-                <Button variant="outline" size="icon" onClick={() => setSelectedDate(toDateKey(addDays(new Date(selectedDate), 1)))} aria-label="Next day">
-                  <Clock className="h-4 w-4" />
+                <Button variant="outline" size="icon" onClick={() => setSelectedDate(toDateKey(addDays(new Date(selectedDate), view === 'week' ? 7 : 1)))} aria-label={view === 'week' ? 'Next week' : 'Next day'}>
+                  <ChevronRight className="h-4 w-4" />
                 </Button>
               </div>
               <div className="flex items-center gap-2">

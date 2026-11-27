@@ -23,5 +23,22 @@ export default defineConfig({
       'scripts/**/*.test.mjs',
     ],
     environment: 'node',
+    coverage: {
+      // Reports only: `npm test -- --coverage`. Collects from backend +
+      // frontend source; test files and config are excluded.
+      // NOTE: no thresholds are set — no measured baseline exists yet.
+      // Measure a baseline first, then add thresholds as a follow-up.
+      // Requires @vitest/coverage-v8 (not yet installed; `npm test`
+      // without --coverage is unaffected).
+      provider: 'v8',
+      reporter: ['text', 'html'],
+      include: ['backend/**/*.{ts,tsx}', 'frontend/**/*.{ts,tsx}'],
+      exclude: [
+        '**/*.test.{ts,tsx}',
+        '**/__tests__/**',
+        '**/*.config.{js,mjs,ts}',
+        'frontend/**/*.d.ts',
+      ],
+    },
   },
 });
