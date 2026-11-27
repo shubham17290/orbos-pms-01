@@ -52,12 +52,13 @@ then per-user scoping, then habits/routines/activity/profiles).
   up immediately. Re-running it is safe. Never run migration 1 on its own:
   it grants `anon` full CRUD, and only migration 2 takes that away.
 - Verify it: paste `backend/supabase/verify_setup.sql` into the SQL Editor
-  and run it. It only reads the catalog and reports 9 checks — tables exist,
+  and run it. It only reads the catalog and reports 11 checks — tables exist,
   RLS on, 36 owner policies and no `anon` policies left, `anon` has no
   grants, `authenticated` has full CRUD, `user_id` is NOT NULL, the
-  `habit_entries` uniqueness guard, foreign keys to `auth.users`, and
-  indexes. Every check must say PASS and the TOTAL row must say PASS (0 of
-  9 checks failed) before the app is used with real data. If a check fails,
+  `habit_entries` uniqueness guard, foreign keys to `auth.users`,
+  indexes, `goals.manual_progress` present (migration 5), and
+  `profiles.avatar_url` gone (migration 4). Every check must say PASS and the TOTAL row must say PASS (0 of
+  11 checks failed) before the app is used with real data. If a check fails,
   re-run `full_setup.sql` and verify again.
 - With the Supabase CLI installed instead: link the project first
   (`supabase link --project-ref <project-ref>` from `backend/` — this
@@ -357,6 +358,51 @@ no-ops, and the side effects (milestone progress recalculation, activity
 log entries, streaks). The live database is verified separately with
 `backend/supabase/verify_setup.sql` (see [Database setup](#database-setup)).
 
+### Database integration test (`npm run test:db`)
+
+`scripts/db-integration-test.py` runs the whole SQL setup against a
+throwaway PostgreSQL 16.2 (started by `pgserver` in a fresh temp
+directory, deleted afterwards) — it never touches the live Supabase
+project. It checks, in order:
+
+1. `full_setup.sql` parses (pglast, 165 statements) and applies clean on
+   a fresh database (auth stub: a real `auth.users` table plus `auth.uid()`
+   reading `request.jwt.claims`, falling back to `app.current_user`; the
+   `anon`/`authenticated` roles are created first, since the migrations
+   grant policies to them).
+2. `verify_setup.sql` reports 11/11 + TOTAL PASS.
+3. Migration 5: `manual_progress` column exists (default 0, NOT NULL) with
+   its CHECK 0–100, `avatar_url` is gone from `profiles`, and the
+   progress → `manual_progress` backfill runs on first apply only
+   (progress 60 → `manual_progress` 60; 101 and −1 rejected, 50 accepted).
+4. Idempotency: re-running `full_setup.sql` applies clean, `verify_setup.sql`
+   is 11/11 again, and the backfill is not clobbered.
+5. RLS / constraint / cascade smoke (asserted on row counts, not
+   exceptions — `psql` prints SQL errors but does not raise, so a rejected
+   statement is proven by the count staying put): `anon` is blocked from
+   all 9 tables; a second user reads 0 rows, cannot update/delete/insert-as
+   the first user's rows, but can CRUD their own; the owner can CRUD their
+   own rows; foreign keys are enforced (including `user_id` → `auth.users`);
+   the `habit_entries (habit_id, date)` unique constraint and the
+   `manual_progress`/`progress`/status CHECKs are enforced; deleting a
+   parent task deletes its subtasks, deleting a goal deletes its milestones
+   but keeps its tasks unlinked, deleting a habit/routine deletes its
+   entries/activities, and deleting an `auth.users` row deletes all of
+   that user's rows.
+
+Prerequisites (one-time): Python 3 plus `pgserver` and `pglast` in a venv —
+`python3 -m venv /tmp/pgvenv && /tmp/pgvenv/bin/pip install pgserver pglast`.
+Run with the venv active (so `python3` is the venv python):
+
+```bash
+source /tmp/pgvenv/bin/activate && npm run test:db
+```
+
+Without `pgserver`/`pglast` the script exits 2 with the venv command above
+instead of failing cryptically. Re-run it after any change to
+`backend/supabase/`; the unit suite alone does not prove the database is
+correct.
+
 ## Known limitations
 
 - **Live end-to-end verification done.** The live Supabase project
@@ -367,8 +413,10 @@ log entries, streaks). The live database is verified separately with
   the unit suite alone does not prove the live database is correct.
 - **Global data refresh.** Every mutation calls `notifyDataChanged()`,
   which bumps one global version, so every mounted `useAsyncResource`
-  refetches — a single habit toggle re-fetches goals, tasks, routines and
-  activity too. Accepted as a trade-off for a personal-scale app (a handful
+  refetches — a single habit toggle re-fetches every mounted resource
+  (on the Habits page: habits plus the layout's tasks; goals, routines
+  and activity only refetch where their hooks are mounted). Accepted as a
+  trade-off for a personal-scale app (a handful
   of small lists, one user); revisit with per-resource invalidation if
   lists grow or refetch traffic becomes noticeable.
 - **Habits wired end to end.** The habits page loads each habit's entries
