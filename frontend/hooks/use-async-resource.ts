@@ -11,6 +11,20 @@ export interface AsyncResource<T> {
 }
 
 /**
+ * In-flight loads, keyed by resource key. Concurrent mounts of the same
+ * resource (e.g. DashboardPage's useTasks() + NotificationsMenu's
+ * useTasks(), both mounted on every page) share one promise instead of
+ * firing one identical PostgREST request each. Only the in-flight promise
+ * is shared — the entry is removed as soon as it settles, so a later
+ * mount (or the next global-version bump) refetches normally and the
+ * documented global-version fan-out semantics are untouched. This is
+ * deliberately not a data cache: no stale-while-revalidate behaviour
+ * changes. Same pattern as the in-flight getUser/profile promises in
+ * backend/services/auth.service.ts (PR #10).
+ */
+const inflightLoads = new Map<string, Promise<unknown>>();
+
+/**
  * Shared async-resource hook: loads `load()` on mount and again whenever
  * the global data version changes (see `useDataRefresh`). `reload()` bumps
  * that global version, so every mounted resource refetches — an explicit
@@ -38,7 +52,19 @@ export function useAsyncResource<T>(key: string, load: () => Promise<T>): AsyncR
     // Keep stale data visible while refreshing (stale-while-revalidate)
     // to avoid full skeleton flicker on every data change.
     setState((prev) => ({ ...prev, loading: true, error: null }));
-    loadRef.current()
+    const shared = inflightLoads.get(key) as Promise<T> | undefined;
+    const pending =
+      shared ??
+      (() => {
+        const promise = loadRef.current();
+        inflightLoads.set(key, promise);
+        const clear = () => {
+          if (inflightLoads.get(key) === promise) inflightLoads.delete(key);
+        };
+        promise.then(clear, clear);
+        return promise;
+      })();
+    pending
       .then((data) => {
         if (active) setState({ data, loading: false, error: null });
       })

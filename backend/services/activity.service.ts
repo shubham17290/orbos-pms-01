@@ -13,15 +13,35 @@ export interface ActivityInput {
   description: string | null;
 }
 
-export async function fetchActivities(): Promise<ActivityLog[]> {
+export interface FetchActivitiesOptions {
+  /** Server-side type filter — exactly equivalent to the old client-side filter. */
+  type?: ActivityLog['type'];
+  /** Zero-based offset of the first row to return. */
+  from?: number;
+  /** Maximum rows to return. Omit for the uncapped call (the export backup). */
+  limit?: number;
+}
+
+/**
+ * Activity logs, newest first. `activity_logs` is append-only (~1 row per
+ * action), so the Activity page fetches one page at a time (`.range()`)
+ * with an optional server-side `.eq('type', …)` instead of loading and
+ * rendering every row. The export path (account.service.ts) keeps the
+ * uncapped call — the backup must stay complete.
+ */
+export async function fetchActivities(options?: FetchActivitiesOptions): Promise<ActivityLog[]> {
   const userId = await requireUserId();
-  const rows = unwrap(
-    await getSupabase()
-      .from('activity_logs')
-      .select('*')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false }),
-  ) as ActivityLogRow[];
+  let query = getSupabase()
+    .from('activity_logs')
+    .select('*')
+    .eq('user_id', userId);
+  if (options?.type) query = query.eq('type', options.type);
+  query = query.order('created_at', { ascending: false });
+  if (options?.limit !== undefined) {
+    const from = options.from ?? 0;
+    query = query.range(from, from + options.limit - 1);
+  }
+  const rows = unwrap(await query) as ActivityLogRow[];
   return rows.map(mapActivityLog);
 }
 

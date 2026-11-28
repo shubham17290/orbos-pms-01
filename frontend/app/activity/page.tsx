@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -23,29 +23,49 @@ const ACTIVITY_TYPES: { value: ActivityLog['type']; label: string; icon: React.C
   { value: 'routine_completed', label: 'Routine completed', icon: ListChecks },
 ];
 
+const PAGE_SIZE = 100;
+
 export default function ActivityPage() {
   const { version, notifyDataChanged } = useDataRefresh();
   const [activities, setActivities] = useState<ActivityLog[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<'all' | ActivityLog['type']>('all');
+  const [hasMore, setHasMore] = useState(false);
+
+  // A filter change resets to page 1 (offset 0); a data refresh does too.
+  // `currentLength` is passed in by the caller so the loader does not
+  // depend on `activities` (which would re-trigger the effect on every page).
+  const loadActivities = useCallback(
+    async (reset: boolean, currentLength = 0) => {
+      if (reset) setLoading(true);
+      else setLoadingMore(true);
+      setError(null);
+      try {
+        // Server-side type filter + .range() page: activity_logs is
+        // append-only, so the page no longer loads and renders every row.
+        const from = reset ? 0 : currentLength;
+        const acts = await fetchActivities({
+          type: filterType === 'all' ? undefined : filterType,
+          from,
+          limit: PAGE_SIZE,
+        });
+        setActivities((prev) => (reset ? acts : [...prev, ...acts]));
+        setHasMore(acts.length === PAGE_SIZE);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Could not load activity');
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [filterType],
+  );
 
   useEffect(() => {
-    loadActivities();
-  }, [version]);
-
-  async function loadActivities() {
-    setLoading(true);
-    setError(null);
-    try {
-      const acts = await fetchActivities();
-      setActivities(acts);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load activity');
-    } finally {
-      setLoading(false);
-    }
-  }
+    loadActivities(true);
+  }, [version, loadActivities]);
 
   if (loading) {
     return (
@@ -65,13 +85,11 @@ export default function ActivityPage() {
         <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
           <p className="font-medium">Unable to load activity.</p>
           <p className="text-sm">{error}</p>
-          <Button onClick={() => loadActivities()} size="sm">Retry</Button>
+          <Button onClick={() => loadActivities(true)} size="sm">Retry</Button>
         </div>
       </div>
     );
   }
-
-  const filtered = filterType === 'all' ? activities : activities.filter((a) => a.type === filterType);
 
   return (
     <div className="space-y-6">
@@ -94,13 +112,13 @@ export default function ActivityPage() {
               </Select>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-caption font-medium text-muted-foreground">{filtered.length}</span>
+              <span className="text-caption font-medium text-muted-foreground">{activities.length}</span>
               <span className="text-caption text-muted-foreground">entries</span>
             </div>
           </div>
         </CardHeader>
         <CardContent>
-          {filtered.length === 0 ? (
+          {activities.length === 0 ? (
             <EmptyState
               icon={Activity}
               title="No activity yet"
@@ -108,7 +126,7 @@ export default function ActivityPage() {
             />
           ) : (
             <div className="space-y-2">
-              {filtered.map((a) => {
+              {activities.map((a) => {
                 const typeInfo = ACTIVITY_TYPES.find((t) => t.value === a.type);
                 return (
                   <div key={a.id} className="flex items-center gap-3 p-3 rounded-lg border border-transparent hover:bg-secondary/50 transition-colors">
@@ -126,6 +144,13 @@ export default function ActivityPage() {
                   </div>
                 );
               })}
+              {hasMore && (
+                <div className="pt-2 text-center">
+                  <Button variant="outline" size="sm" onClick={() => loadActivities(false, activities.length)} disabled={loadingMore}>
+                    {loadingMore ? 'Loading…' : 'Load more'}
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </CardContent>

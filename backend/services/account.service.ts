@@ -13,7 +13,7 @@ import type {
 } from '../types/planner';
 import { fetchActivities } from './activity.service';
 import { fetchGoals } from './goals.service';
-import { fetchHabitEntries, fetchHabits } from './habits.service';
+import { fetchHabitEntriesForHabits, fetchHabits } from './habits.service';
 import { mapProfile, type ProfileRow } from './mappers';
 import { toApiError } from './result';
 import { fetchRoutines } from './routines.service';
@@ -23,8 +23,8 @@ import { fetchTasks } from './tasks.service';
  * Everything the signed-in user owns, keyed by table name so the JSON
  * download is a faithful per-table backup. The child tables
  * (`goal_milestones`, `routine_activities`) come from the relations the
- * goals/routines fetches already embed; `habit_entries` is fetched per
- * habit through the habits service. Rows are the mapped domain objects,
+ * goals/routines fetches already embed; `habit_entries` comes from one
+ * batched query through the habits service. Rows are the mapped domain objects,
  * not raw PostgREST rows.
  */
 export interface UserDataExport {
@@ -62,9 +62,10 @@ export async function exportUserData(): Promise<UserDataExport> {
     fetchRoutines(),
     fetchActivities(),
   ]);
-  const habitEntries = (
-    await Promise.all(habits.map((habit) => fetchHabitEntries(habit.id)))
-  ).flat();
+  // One batched habit_entries query (was one fetchHabitEntries per habit).
+  // The export must stay complete, so this is uncapped like before.
+  const groupedEntries = await fetchHabitEntriesForHabits(habits.map((habit) => habit.id));
+  const habitEntries = habits.flatMap((habit) => groupedEntries[habit.id] ?? []);
   return {
     exportedAt: new Date().toISOString(),
     profiles: profile ? [profile] : [],

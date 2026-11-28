@@ -23,6 +23,13 @@ vi.mock('@backend/services/habits.service', () => ({
   deleteHabit: vi.fn(),
   toggleHabitEntry: (...args: unknown[]) => mockToggleHabitEntry(...args),
   fetchHabitEntries: (...args: unknown[]) => mockFetchHabitEntries(...args),
+  // The page loads entries through the batched call; derive the grouped
+  // map from the same per-habit mock so existing fixtures keep working.
+  fetchHabitEntriesForHabits: async (ids: string[]) => {
+    const grouped: Record<string, unknown[]> = {};
+    for (const id of ids) grouped[id] = await mockFetchHabitEntries(id);
+    return grouped;
+  },
   computeStreak: (...args: unknown[]) => mockComputeStreak(...args),
 }));
 

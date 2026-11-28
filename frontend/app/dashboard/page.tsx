@@ -15,7 +15,7 @@ import { GoalFormDialog } from '@/features/goals/components/goal-form-dialog';
 import { Plus, CheckCircle2, Clock, Target, Activity, TrendingUp, Calendar, RefreshCw } from 'lucide-react';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
-import { toggleHabitEntry, getHabitEntry, fetchHabits } from '@backend/services/habits.service';
+import { toggleHabitEntry, fetchHabits, fetchHabitEntriesForHabits } from '@backend/services/habits.service';
 import type { Habit, HabitEntry } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
 import { StatCard } from '@/components/shared/stat-card';
@@ -43,11 +43,14 @@ export default function DashboardPage() {
         const hs = await fetchHabits();
         if (!active) return;
         setHabits(hs);
+        // One batched habit_entries query for today only (was one
+        // getHabitEntry per habit: 1+N loads).
+        const grouped = await fetchHabitEntriesForHabits(hs.map((h) => h.id), { date: today });
         const entries: Record<string, HabitEntry> = {};
-        await Promise.all(hs.map(async (h) => {
-          const entry = await getHabitEntry(h.id, today);
+        for (const h of hs) {
+          const entry = grouped[h.id]?.[0];
           if (entry) entries[h.id] = entry;
-        }));
+        }
         if (!active) return;
         setTodayEntries(entries);
       } finally {

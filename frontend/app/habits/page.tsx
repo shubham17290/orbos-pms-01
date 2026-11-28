@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
-import { fetchHabits, createHabit, updateHabit, deleteHabit, toggleHabitEntry, fetchHabitEntries, computeStreak } from '@backend/services/habits.service';
+import { fetchHabits, createHabit, updateHabit, deleteHabit, toggleHabitEntry, fetchHabitEntriesForHabits, computeStreak } from '@backend/services/habits.service';
 import { todayKey, formatDateKey, toDateKey } from '@/lib/dates';
 import { startOfMonth, endOfMonth, eachDayOfInterval, format, isSameMonth, isSameDay, subMonths, addMonths, getDay } from 'date-fns';
 import { Repeat, Plus, Clock, Trash2, Edit, Activity, CheckCircle2, Flame, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -43,10 +43,8 @@ export default function HabitsPage() {
         const hs = await fetchHabits();
         if (!active) return;
         setHabits(hs);
-        const entriesByHabit: Record<string, HabitEntry[]> = {};
-        await Promise.all(hs.map(async (h) => {
-          entriesByHabit[h.id] = await fetchHabitEntries(h.id);
-        }));
+        // One batched habit_entries query (was one per habit: 1+N loads).
+        const entriesByHabit = await fetchHabitEntriesForHabits(hs.map((h) => h.id));
         if (!active) return;
         setEntries(entriesByHabit);
         const streaksByHabit: Record<string, { current: number; longest: number }> = {};

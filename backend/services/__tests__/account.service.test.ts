@@ -23,6 +23,7 @@ type QueryResult = { data: unknown; error: { message: string; code?: string } | 
 class FakeQuery {
   private op: 'select' | 'delete' = 'select';
   private filters: Array<{ column: string; value: unknown }> = [];
+  private inFilters: Array<{ column: string; values: unknown[] }> = [];
   private orderings: Array<{ column: string; ascending: boolean }> = [];
   private mode: 'many' | 'maybeSingle' = 'many';
 
@@ -45,6 +46,12 @@ class FakeQuery {
     return this;
   }
 
+  // Supports the batched habit-entries fetch (fetchHabitEntriesForHabits).
+  in(column: string, values: unknown[]): this {
+    this.inFilters.push({ column, values });
+    return this;
+  }
+
   order(column: string, options: { ascending: boolean }): this {
     this.orderings.push({ column, ascending: options.ascending });
     return this;
@@ -60,7 +67,10 @@ class FakeQuery {
   }
 
   private matches(row: Row): boolean {
-    return this.filters.every((filter) => row[filter.column] === filter.value);
+    return (
+      this.filters.every((filter) => row[filter.column] === filter.value) &&
+      this.inFilters.every((filter) => filter.values.includes(row[filter.column]))
+    );
   }
 
   private embed(row: Row): Row {
