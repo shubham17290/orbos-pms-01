@@ -9,7 +9,7 @@
     "lint": "cd frontend && next lint",
     "typecheck": "tsc --noEmit -p frontend/tsconfig.json",
     "test": "vitest run",
-    "test:db": "python3 scripts/db-integration-test.py",
+    "test:db": "bash scripts/run-db-integration-test.sh",
     "check:auth-email": "node scripts/check-auth-email.mjs",
     "configure:auth-email": "node scripts/configure-auth-email.mjs"
   },

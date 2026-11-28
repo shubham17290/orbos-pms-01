@@ -152,6 +152,41 @@ export async function fetchHabitEntries(habitId: string): Promise<HabitEntry[]> 
   return rows.map(mapHabitEntry);
 }
 
+/**
+ * Batched entries fetch: one `habit_entries` query for many habits instead
+ * of one query per habit (the Habits page, Dashboard and export used to run
+ * 1+N queries per load). Rows are grouped client-side by `habit_id` into
+ * the same `entriesByHabit` shape the per-habit call produced, with an
+ * empty array for every requested habit that has no rows, so callers can
+ * keep using `grouped[id] ?? []` unchanged. `options.date` narrows the
+ * single query to one day (Dashboard "today" view). Unlike
+ * `fetchHabitEntries` this does NOT throw NotFoundError for an unknown id:
+ * call sites pass ids that came from a just-run `fetchHabits`, so the
+ * existence check is redundant there. With no ids it returns without
+ * querying at all — supabase-js `.in()` with an empty array produces an
+ * invalid filter.
+ */
+export async function fetchHabitEntriesForHabits(
+  ids: string[],
+  options?: { date?: string },
+): Promise<Record<string, HabitEntry[]>> {
+  const grouped: Record<string, HabitEntry[]> = {};
+  for (const id of ids) grouped[id] = [];
+  if (ids.length === 0) return grouped;
+  const userId = await requireUserId();
+  let query = getSupabase()
+    .from('habit_entries')
+    .select('*')
+    .eq('user_id', userId)
+    .in('habit_id', ids);
+  if (options?.date) query = query.eq('date', options.date);
+  const rows = unwrap(await query.order('date', { ascending: true })) as HabitEntryRow[];
+  for (const entry of rows.map(mapHabitEntry)) {
+    (grouped[entry.habitId] ??= []).push(entry);
+  }
+  return grouped;
+}
+
 export async function toggleHabitEntry(
   habitId: string,
   date: string,
