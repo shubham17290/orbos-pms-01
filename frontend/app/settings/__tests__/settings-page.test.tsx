@@ -10,6 +10,7 @@ const routerPush = vi.fn();
 const routerReplace = vi.fn();
 const setTheme = vi.fn();
 const notifyDataChanged = vi.fn();
+const invalidate = vi.fn();
 const toastSuccess = vi.fn();
 const toastError = vi.fn();
 const getAuthUser = vi.fn();
@@ -31,7 +32,8 @@ vi.mock('next-themes', () => ({
 }));
 
 vi.mock('@/hooks/use-data-refresh', () => ({
-  useDataRefresh: () => ({ version: 0, notifyDataChanged }),
+  scopeForResourceKey: () => 'global',
+  useDataRefresh: () => ({ version: 0, scopeVersions: {}, notifyDataChanged, invalidate }),
 }));
 
 vi.mock('sonner', () => ({

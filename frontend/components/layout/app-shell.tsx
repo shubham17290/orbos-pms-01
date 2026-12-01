@@ -9,6 +9,7 @@ import { Header } from '@/components/layout/header';
 import { SidebarContent } from '@/components/layout/sidebar';
 import { BrandMark } from '@/components/layout/brand-mark';
 import { getSupabase } from '@backend/lib/supabase';
+import { clearInflightLoads } from '@/hooks/use-async-resource';
 import {
   clearAuthVerification,
   getAuthUser,
@@ -50,6 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       const { data } = getSupabase().auth.onAuthStateChange((event) => {
         if (event === 'SIGNED_OUT') {
           clearAuthVerification();
+          clearInflightLoads();
           router.replace('/login');
         }
       });
@@ -166,7 +168,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (!authChecked) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="flex flex-col items-center gap-3">
+        <div className="flex flex-col items-center gap-3" role="status" aria-live="polite">
           <BrandMark />
           <p className="text-caption text-muted-foreground">Loading…</p>
         </div>
@@ -176,6 +178,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-background">
+      <a
+        href="#main-content"
+        className="sr-only rounded-md bg-background px-4 py-2 text-body font-medium text-foreground ring-2 ring-ring focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50"
+      >
+        Skip to content
+      </a>
       <aside
         className={cn(
           'fixed inset-y-0 left-0 z-30 hidden border-r border-border bg-sidebar transition-[width] duration-200 ease-out lg:block',
@@ -187,7 +195,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className={cn('flex min-h-screen flex-col transition-[padding] duration-200 ease-out', collapsed ? 'lg:pl-[72px]' : 'lg:pl-64')}>
         <Header onOpenMobileNav={() => setMobileNavOpen(true)} />
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+        <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 outline-none sm:px-6 lg:px-8">{children}</main>
       </div>
 
       <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>

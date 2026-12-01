@@ -19,7 +19,7 @@ import { EmptyState } from '@/components/shared/empty-state';
 import { CheckCircle2 } from 'lucide-react';
 
 export default function PlannerPage() {
-  const { version, notifyDataChanged } = useDataRefresh();
+  const { version, notifyDataChanged, invalidate } = useDataRefresh();
   const tasks = useTasks();
   const goals = useGoals();
   const [openTask, setOpenTask] = useState(false);
@@ -39,12 +39,13 @@ export default function PlannerPage() {
       });
   }, [version]);
 
-  if (tasks.loading || goals.loading) {
+  if ((tasks.loading && !tasks.data) || (goals.loading && !goals.data)) {
     return (
       <div className="space-y-6">
         <PageHeader title="Planner" description="Plan your days and weeks in one timeline." />
-        <div className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
-          <div className="skeleton-shimmer h-8 w-32 mx-auto" />
+        <div role="status" aria-live="polite" className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
+          <span className="sr-only">Loading…</span>
+          <div aria-hidden="true" className="skeleton-shimmer h-8 w-32 mx-auto" />
         </div>
       </div>
     );
@@ -54,7 +55,7 @@ export default function PlannerPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="Planner" description="Plan your days and weeks in one timeline." />
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
+        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
           <p className="font-medium">Unable to load data.</p>
           <p className="text-sm">{tasks.error ?? goals.error}</p>
           <Button onClick={() => notifyDataChanged()} size="sm">Retry</Button>
@@ -125,13 +126,13 @@ export default function PlannerPage() {
               <DayView date={selectedDate} tasks={dayTasks} today={today} onAdd={() => setOpenTask(true)} onToggle={async (id, status) => {
                 const { updateTask } = await import('@backend/services/tasks.service');
                 await updateTask(id, { status } as any);
-                notifyDataChanged();
+                invalidate(['tasks', 'activity']);
               }} />
             ) : (
               <WeekView days={weekDays} tasks={weekTasks} today={today} onToggle={async (id, status) => {
                 const { updateTask } = await import('@backend/services/tasks.service');
                 await updateTask(id, { status } as any);
-                notifyDataChanged();
+                invalidate(['tasks', 'activity']);
               }} />
             )}
           </CardContent>

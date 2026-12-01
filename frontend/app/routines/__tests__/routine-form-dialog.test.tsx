@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import type { Routine } from '@backend/types/planner';
 
 const mockNotify = vi.fn();
+const mockInvalidate = vi.fn();
 const mockFetchRoutines = vi.fn();
 const mockCreateRoutine = vi.fn();
 const mockUpdateRoutine = vi.fn();
@@ -16,7 +17,8 @@ const mockReorderRoutineActivities = vi.fn();
 const mockLogRoutineCompletion = vi.fn();
 
 vi.mock('@/hooks/use-data-refresh', () => ({
-  useDataRefresh: () => ({ version: 0, notifyDataChanged: mockNotify }),
+  scopeForResourceKey: () => 'global',
+  useDataRefresh: () => ({ version: 0, scopeVersions: {}, notifyDataChanged: mockNotify, invalidate: mockInvalidate }),
 }));
 vi.mock('@backend/services/routines.service', () => ({
   fetchRoutines: () => mockFetchRoutines(),
@@ -68,7 +70,7 @@ describe('RoutinesPage (M1, M5, M8, M10)', () => {
     expect(mockLogRoutineCompletion).toHaveBeenCalledWith('routine-1');
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith('Routine "Morning routine" completed');
-      expect(mockNotify).toHaveBeenCalled();
+      expect(mockInvalidate).toHaveBeenCalledWith(['routines', 'activity']);
     });
   });
 

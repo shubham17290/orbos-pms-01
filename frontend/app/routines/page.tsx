@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -9,8 +9,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
+import { useRoutines } from '@/hooks/use-routines';
 import { toast } from 'sonner';
-import { fetchRoutines, createRoutine, updateRoutine, deleteRoutine, reorderRoutineActivities, logRoutineCompletion } from '@backend/services/routines.service';
+import { createRoutine, updateRoutine, deleteRoutine, reorderRoutineActivities, logRoutineCompletion } from '@backend/services/routines.service';
 import { ListChecks, Plus, Clock, Trash2, Edit, Play, CheckCircle2, MoveHorizontal, ChevronUp, ChevronDown } from 'lucide-react';
 import type { Routine, RoutineActivity } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
@@ -18,32 +19,16 @@ import { SectionHeader } from '@/components/shared/section-header';
 import { EmptyState } from '@/components/shared/empty-state';
 
 export default function RoutinesPage() {
-  const { version, notifyDataChanged } = useDataRefresh();
-  const [routines, setRoutines] = useState<Routine[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { invalidate } = useDataRefresh();
+  const routinesResource = useRoutines();
+  const routines = routinesResource.data ?? [];
+  const loading = routinesResource.loading && !routinesResource.data;
+  const error = routinesResource.error;
   const [openAdd, setOpenAdd] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
   const [deletingRoutine, setDeletingRoutine] = useState<Routine | null>(null);
   const [runningRoutineId, setRunningRoutineId] = useState<string | null>(null);
   const [dragSource, setDragSource] = useState<{ routineId: string; activityId: string } | null>(null);
-
-  useEffect(() => {
-    loadRoutines();
-  }, [version]);
-
-  async function loadRoutines() {
-    setLoading(true);
-    setError(null);
-    try {
-      const rs = await fetchRoutines();
-      setRoutines(rs);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load routines');
-    } finally {
-      setLoading(false);
-    }
-  }
 
   async function saveRoutine(values: { name: string; description: string; activities: { title: string; durationMinutes: number }[] }) {
     try {
@@ -54,7 +39,7 @@ export default function RoutinesPage() {
         await createRoutine({ ...values, active: true });
         toast.success('Routine created');
       }
-      notifyDataChanged();
+      invalidate('routines');
       setOpenAdd(false);
       setEditingRoutine(null);
     } catch (err) {
@@ -66,7 +51,7 @@ export default function RoutinesPage() {
     try {
       await deleteRoutine(id);
       toast.success('Routine deleted');
-      notifyDataChanged();
+      invalidate('routines');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not delete routine');
     }
@@ -78,7 +63,7 @@ export default function RoutinesPage() {
     try {
       await logRoutineCompletion(routine.id);
       toast.success(`Routine "${routine.name}" completed`);
-      notifyDataChanged();
+      invalidate(['routines', 'activity']);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not log routine completion');
     } finally {
@@ -90,7 +75,7 @@ export default function RoutinesPage() {
     const orderedIds = activities.map((a) => a.id);
     try {
       await reorderRoutineActivities(routineId, orderedIds);
-      notifyDataChanged();
+      invalidate('routines');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not reorder activities');
     }
@@ -115,8 +100,9 @@ export default function RoutinesPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="Routines" description="Design morning, study and evening routines step by step." />
-        <div className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
-          <div className="skeleton-shimmer h-8 w-32 mx-auto" />
+        <div role="status" aria-live="polite" className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
+          <span className="sr-only">Loading…</span>
+          <div aria-hidden="true" className="skeleton-shimmer h-8 w-32 mx-auto" />
         </div>
       </div>
     );
@@ -126,10 +112,10 @@ export default function RoutinesPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="Routines" description="Design morning, study and evening routines step by step." />
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
+        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
           <p className="font-medium">Unable to load routines.</p>
           <p className="text-sm">{error}</p>
-          <Button onClick={() => loadRoutines()} size="sm">Retry</Button>
+          <Button onClick={() => routinesResource.reload()} size="sm">Retry</Button>
         </div>
       </div>
     );

@@ -28,7 +28,7 @@ export default function TasksPage() {
 }
 
 function TasksPageContent() {
-  const { version, notifyDataChanged } = useDataRefresh();
+  const { version, notifyDataChanged, invalidate } = useDataRefresh();
   const tasks = useTasks();
   const goals = useGoals();
   // M6: the global search deep-links here as /tasks?task=<id> — read it so
@@ -48,12 +48,13 @@ function TasksPageContent() {
     }
   }, [highlightTaskId, tasks.loading, tasks.data]);
 
-  if (tasks.loading || goals.loading) {
+  if ((tasks.loading && !tasks.data) || (goals.loading && !goals.data)) {
     return (
       <div className="space-y-6">
         <PageHeader title="Tasks" description="Manage your daily tasks and to-dos." />
-        <div className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
-          <div className="skeleton-shimmer h-8 w-32 mx-auto" />
+        <div role="status" aria-live="polite" className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
+          <span className="sr-only">Loading…</span>
+          <div aria-hidden="true" className="skeleton-shimmer h-8 w-32 mx-auto" />
         </div>
       </div>
     );
@@ -145,9 +146,9 @@ function TasksPageContent() {
           </CardHeader>
           <CardContent>
             {view === 'list' ? (
-              <TasksListView tasks={taskList} goalTitles={goalTitles} highlightTaskId={highlightTaskId} onCreate={() => setOpenTask(true)} onToggle={async (id, status) => { try { await updateTask(id, { status } as any); notifyDataChanged(); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not update task'); } }} onEdit={(task) => setEditingTask(task)} onDelete={async (id) => { try { await deleteTask(id); notifyDataChanged(); toast.success('Task deleted'); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not delete task'); } }} />
+              <TasksListView tasks={taskList} goalTitles={goalTitles} highlightTaskId={highlightTaskId} onCreate={() => setOpenTask(true)} onToggle={async (id, status) => { try { await updateTask(id, { status } as any); invalidate(['tasks', 'activity']); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not update task'); } }} onEdit={(task) => setEditingTask(task)} onDelete={async (id) => { try { await deleteTask(id); invalidate(['tasks', 'activity']); toast.success('Task deleted'); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not delete task'); } }} />
             ) : (
-              <TaskKanban tasks={taskList} today={today} goalTitles={goalTitles} onMove={(task, status) => { updateTask(task.id, { status } as any).then(() => notifyDataChanged()).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not move task')); }} onEdit={(task) => setEditingTask(task)} onDelete={(task) => { deleteTask(task.id).then(() => { notifyDataChanged(); toast.success('Task deleted'); }).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not delete task')); }} />
+              <TaskKanban tasks={taskList} today={today} goalTitles={goalTitles} onMove={(task, status) => { updateTask(task.id, { status } as any).then(() => invalidate(['tasks', 'activity'])).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not move task')); }} onEdit={(task) => setEditingTask(task)} onDelete={(task) => { deleteTask(task.id).then(() => { invalidate(['tasks', 'activity']); toast.success('Task deleted'); }).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not delete task')); }} />
             )}
           </CardContent>
         </Card>
