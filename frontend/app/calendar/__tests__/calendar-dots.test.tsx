@@ -9,6 +9,7 @@ import { toDateKey } from '@/lib/dates';
 import type { Goal, Task } from '@backend/types/planner';
 
 const mockNotify = vi.fn();
+const mockInvalidate = vi.fn();
 const mockUseTasks = vi.fn();
 const mockUseGoals = vi.fn();
 const mockUpdateTask = vi.fn(async (_id: string, _input: unknown) => undefined as unknown as Task);
@@ -18,7 +19,8 @@ vi.mock('@/hooks/use-planner-data', () => ({
   useGoals: () => mockUseGoals(),
 }));
 vi.mock('@/hooks/use-data-refresh', () => ({
-  useDataRefresh: () => ({ version: 0, notifyDataChanged: mockNotify }),
+  scopeForResourceKey: () => 'global',
+  useDataRefresh: () => ({ version: 0, scopeVersions: {}, notifyDataChanged: mockNotify, invalidate: mockInvalidate }),
 }));
 vi.mock('@backend/services/tasks.service', () => ({
   updateTask: (id: string, input: unknown) => mockUpdateTask(id, input),

@@ -18,19 +18,20 @@ import { SectionHeader } from '@/components/shared/section-header';
 import { EmptyState } from '@/components/shared/empty-state';
 
 export default function CalendarPage() {
-  const { version, notifyDataChanged } = useDataRefresh();
+  const { version, notifyDataChanged, invalidate } = useDataRefresh();
   const tasks = useTasks();
   const goals = useGoals();
   const [openTask, setOpenTask] = useState(false);
   const [month, setMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState(todayKey());
 
-  if (tasks.loading || goals.loading) {
+  if ((tasks.loading && !tasks.data) || (goals.loading && !goals.data)) {
     return (
       <div className="space-y-6">
         <PageHeader title="Calendar" description="See tasks, deadlines and events across the month." />
-        <div className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
-          <div className="skeleton-shimmer h-8 w-32 mx-auto" />
+        <div role="status" aria-live="polite" className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
+          <span className="sr-only">Loading…</span>
+          <div aria-hidden="true" className="skeleton-shimmer h-8 w-32 mx-auto" />
         </div>
       </div>
     );
@@ -40,7 +41,7 @@ export default function CalendarPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="Calendar" description="See tasks, deadlines and events across the month." />
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
+        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
           <p className="font-medium">Unable to load data.</p>
           <p className="text-sm">{tasks.error ?? goals.error}</p>
           <Button onClick={() => notifyDataChanged()} size="sm">Retry</Button>
@@ -231,7 +232,7 @@ export default function CalendarPage() {
                             onChange={async () => {
                               try {
                                 await updateTask(task.id, { status: task.status === 'completed' ? 'todo' : 'completed' } as any);
-                                notifyDataChanged();
+                                invalidate(['tasks', 'activity']);
                               } catch (err) {
                                 toast.error(err instanceof Error ? err.message : 'Could not update task');
                               }

@@ -19,9 +19,11 @@ if (typeof Element.prototype.scrollIntoView !== 'function') {
 
 const mockFetchActivities = vi.fn();
 const mockNotify = vi.fn();
+const mockInvalidate = vi.fn();
 
 vi.mock('@/hooks/use-data-refresh', () => ({
-  useDataRefresh: () => ({ version: 0, notifyDataChanged: mockNotify }),
+  scopeForResourceKey: () => 'global',
+  useDataRefresh: () => ({ version: 0, scopeVersions: {}, notifyDataChanged: mockNotify, invalidate: mockInvalidate }),
 }));
 vi.mock('@backend/services/activity.service', () => ({
   fetchActivities: (...args: unknown[]) => mockFetchActivities(...args),

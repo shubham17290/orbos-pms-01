@@ -26,7 +26,7 @@ const ACTIVITY_TYPES: { value: ActivityLog['type']; label: string; icon: React.C
 const PAGE_SIZE = 100;
 
 export default function ActivityPage() {
-  const { version, notifyDataChanged } = useDataRefresh();
+  const { version, scopeVersions } = useDataRefresh();
   const [activities, setActivities] = useState<ActivityLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -65,14 +65,15 @@ export default function ActivityPage() {
 
   useEffect(() => {
     loadActivities(true);
-  }, [version, loadActivities]);
+  }, [version, scopeVersions?.activity, loadActivities]);
 
   if (loading) {
     return (
       <div className="space-y-6">
         <PageHeader title="Activity" description="Review your completed work and progress history." />
-        <div className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
-          <div className="skeleton-shimmer h-8 w-32 mx-auto" />
+        <div role="status" aria-live="polite" className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
+          <span className="sr-only">Loading…</span>
+          <div aria-hidden="true" className="skeleton-shimmer h-8 w-32 mx-auto" />
         </div>
       </div>
     );
@@ -82,7 +83,7 @@ export default function ActivityPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="Activity" description="Review your completed work and progress history." />
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
+        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
           <p className="font-medium">Unable to load activity.</p>
           <p className="text-sm">{error}</p>
           <Button onClick={() => loadActivities(true)} size="sm">Retry</Button>
