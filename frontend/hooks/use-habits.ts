@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
+import { useAsyncResource } from '@/hooks/use-async-resource';
 import {
   fetchHabits,
   fetchHabit,
@@ -9,56 +10,11 @@ import {
   updateHabit,
   deleteHabit,
   fetchHabitEntries,
+  fetchHabitEntriesForHabits,
   toggleHabitEntry,
   computeStreak,
 } from '@backend/services/habits.service';
 import type { Habit, HabitEntry } from '@backend/types/planner';
-
-interface AsyncResource<T> {
-  data: T | null;
-  loading: boolean;
-  error: string | null;
-  reload: () => void;
-}
-
-function useAsyncResource<T>(key: string, load: () => Promise<T>): AsyncResource<T> {
-  const { version, notifyDataChanged } = useDataRefresh();
-  const [state, setState] = useState<{ data: T | null; loading: boolean; error: string | null }>({
-    data: null,
-    loading: true,
-    error: null,
-  });
-  const loadRef = useRef(load);
-
-  useEffect(() => {
-    loadRef.current = load;
-  }, [load]);
-
-  useEffect(() => {
-    let active = true;
-    setState((prev) => ({ ...prev, loading: true, error: null }));
-    loadRef.current()
-      .then((data) => {
-        if (active) setState({ data, loading: false, error: null });
-      })
-      .catch((err: unknown) => {
-        if (active) {
-          setState((prev) => ({
-            data: prev.data,
-            loading: false,
-            error: err instanceof Error ? err.message : 'Something went wrong while loading.',
-          }));
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [key, version]);
-
-  const reload = useCallback(() => notifyDataChanged(), [notifyDataChanged]);
-
-  return { ...state, reload };
-}
 
 export function useHabits() {
   return useAsyncResource<Habit[]>('habits', fetchHabits);
@@ -74,6 +30,19 @@ export function useHabitEntries(habitId: string) {
   );
 }
 
+/**
+ * Batched entries for several habits (one query instead of N). Pass `date` to
+ * load a single day, e.g. the Dashboard's "today" view. The key includes the
+ * sorted ids so adding/removing a habit naturally refetches; the key is also
+ * mapped to the `habits` scope, so checking a habit refreshes it.
+ */
+export function useHabitEntriesForHabits(ids: string[], date?: string) {
+  const key = `habit-entries-bulk:${date ?? 'all'}:${[...ids].sort().join(',')}`;
+  return useAsyncResource<Record<string, HabitEntry[]>>(key, () =>
+    fetchHabitEntriesForHabits(ids, date ? { date } : undefined),
+  );
+}
+
 export function useHabitStreak(habit: Habit | null, entries: HabitEntry[]) {
   const [streak, setStreak] = useState({ current: 0, longest: 0 });
 
@@ -86,54 +55,39 @@ export function useHabitStreak(habit: Habit | null, entries: HabitEntry[]) {
 }
 
 export function useHabitActions() {
-  const { notifyDataChanged } = useDataRefresh();
+  const { invalidate } = useDataRefresh();
 
   const addHabit = useCallback(
     async (input: Parameters<typeof createHabit>[0]) => {
-      try {
-        await createHabit(input);
-        notifyDataChanged();
-      } catch (err) {
-        throw err;
-      }
+      await createHabit(input);
+      invalidate('habits');
     },
-    [notifyDataChanged],
+    [invalidate],
   );
 
   const editHabit = useCallback(
     async (id: string, patch: Parameters<typeof updateHabit>[1]) => {
-      try {
-        await updateHabit(id, patch);
-        notifyDataChanged();
-      } catch (err) {
-        throw err;
-      }
+      await updateHabit(id, patch);
+      invalidate('habits');
     },
-    [notifyDataChanged],
+    [invalidate],
   );
 
   const removeHabit = useCallback(
     async (id: string) => {
-      try {
-        await deleteHabit(id);
-        notifyDataChanged();
-      } catch (err) {
-        throw err;
-      }
+      await deleteHabit(id);
+      invalidate('habits');
     },
-    [notifyDataChanged],
+    [invalidate],
   );
 
   const checkHabit = useCallback(
     async (habitId: string, date: string, completed: boolean) => {
-      try {
-        await toggleHabitEntry(habitId, date, completed);
-        notifyDataChanged();
-      } catch (err) {
-        throw err;
-      }
+      await toggleHabitEntry(habitId, date, completed);
+      // Habit checks also write an activity log entry.
+      invalidate(['habits', 'activity']);
     },
-    [notifyDataChanged],
+    [invalidate],
   );
 
   return { addHabit, editHabit, removeHabit, checkHabit };

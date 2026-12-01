@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useDataRefresh } from '@/hooks/use-data-refresh';
+import { scopeForResourceKey, useDataRefresh } from '@/hooks/use-data-refresh';
 
 export interface AsyncResource<T> {
   data: T | null;
@@ -25,17 +25,30 @@ export interface AsyncResource<T> {
 const inflightLoads = new Map<string, Promise<unknown>>();
 
 /**
+ * Drops in-flight load promises. Called on sign-out so a subsequent session
+ * can never mount onto a request started for the previous user; each pending
+ * promise's own cleanup is a no-op once the entry is gone.
+ */
+export function clearInflightLoads(): void {
+  inflightLoads.clear();
+}
+
+/**
  * Shared async-resource hook: loads `load()` on mount and again whenever
- * the global data version changes (see `useDataRefresh`). `reload()` bumps
- * that global version, so every mounted resource refetches — an explicit
- * accepted trade-off for a personal-scale app (see docs/API.md,
- * "Known limitations — Global data refresh") rather than per-resource
- * invalidation. Previously copy-pasted in use-activity, use-habits,
- * use-planner-data and use-routines (mission audit M18); now the single
- * implementation.
+ * its resource scope is invalidated (see `invalidate` in `useDataRefresh`).
+ * Mutations bump only the scopes they touch, so checking a habit no longer
+ * refetches goals or tasks. `reload()` still bumps the global version for
+ * explicit "Retry" actions, which intentionally reloads everything.
+ * Previously copy-pasted in use-activity, use-habits, use-planner-data and
+ * use-routines (mission audit M18); now the single implementation.
  */
 export function useAsyncResource<T>(key: string, load: () => Promise<T>): AsyncResource<T> {
-  const { version, notifyDataChanged } = useDataRefresh();
+  const { version, scopeVersions, notifyDataChanged } = useDataRefresh();
+  const scope = scopeForResourceKey(key);
+  // The per-scope counter is the targeted part: a mutation that invalidates
+  // only its own scope refetches only the resources mapped to it. The global
+  // `version` stays for explicit "refresh everything" paths (retry buttons).
+  const scopeVersion = scope === 'global' ? 0 : (scopeVersions?.[scope] ?? 0);
   const [state, setState] = useState<{ data: T | null; loading: boolean; error: string | null }>({
     data: null,
     loading: true,
@@ -80,7 +93,7 @@ export function useAsyncResource<T>(key: string, load: () => Promise<T>): AsyncR
     return () => {
       active = false;
     };
-  }, [key, version]);
+  }, [key, version, scopeVersion]);
 
   const reload = useCallback(() => notifyDataChanged(), [notifyDataChanged]);
 
