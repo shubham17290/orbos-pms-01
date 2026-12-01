@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { useDataRefresh } from '@/hooks/use-data-refresh';
+import { usePaginatedResource } from '@/hooks/use-paginated-resource';
+import { resourceKeys } from '@/lib/resource-keys';
 import { fetchActivities } from '@backend/services/activity.service';
 import { formatTimestamp } from '@/lib/dates';
 import { Activity, Target, CheckSquare, ListChecks } from 'lucide-react';
@@ -26,46 +27,27 @@ const ACTIVITY_TYPES: { value: ActivityLog['type']; label: string; icon: React.C
 const PAGE_SIZE = 100;
 
 export default function ActivityPage() {
-  const { version, scopeVersions } = useDataRefresh();
-  const [activities, setActivities] = useState<ActivityLog[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<'all' | ActivityLog['type']>('all');
-  const [hasMore, setHasMore] = useState(false);
 
-  // A filter change resets to page 1 (offset 0); a data refresh does too.
-  // `currentLength` is passed in by the caller so the loader does not
-  // depend on `activities` (which would re-trigger the effect on every page).
-  const loadActivities = useCallback(
-    async (reset: boolean, currentLength = 0) => {
-      if (reset) setLoading(true);
-      else setLoadingMore(true);
-      setError(null);
-      try {
-        // Server-side type filter + .range() page: activity_logs is
-        // append-only, so the page no longer loads and renders every row.
-        const from = reset ? 0 : currentLength;
-        const acts = await fetchActivities({
-          type: filterType === 'all' ? undefined : filterType,
-          from,
-          limit: PAGE_SIZE,
-        });
-        setActivities((prev) => (reset ? acts : [...prev, ...acts]));
-        setHasMore(acts.length === PAGE_SIZE);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Could not load activity');
-      } finally {
-        setLoading(false);
-        setLoadingMore(false);
-      }
-    },
-    [filterType],
+  // The filtered feed is its own resource key: changing the filter resets to
+  // page 1, an `activity` invalidation (or global refresh) reloads page 1, and
+  // page appends keep the already-loaded rows. The hook owns stale-response
+  // rejection and duplicate in-flight request suppression.
+  const activity = usePaginatedResource<ActivityLog>(
+    resourceKeys.activityFeed(filterType),
+    ({ from, limit }) =>
+      fetchActivities({
+        type: filterType === 'all' ? undefined : filterType,
+        from,
+        limit,
+      }),
+    PAGE_SIZE,
   );
-
-  useEffect(() => {
-    loadActivities(true);
-  }, [version, scopeVersions?.activity, loadActivities]);
+  const activities = activity.items;
+  const loading = activity.loading;
+  const loadingMore = activity.loadingMore;
+  const error = activity.error;
+  const hasMore = activity.hasMore;
 
   if (loading) {
     return (
@@ -86,7 +68,7 @@ export default function ActivityPage() {
         <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
           <p className="font-medium">Unable to load activity.</p>
           <p className="text-sm">{error}</p>
-          <Button onClick={() => loadActivities(true)} size="sm">Retry</Button>
+          <Button onClick={() => activity.reload()} size="sm">Retry</Button>
         </div>
       </div>
     );
@@ -147,7 +129,7 @@ export default function ActivityPage() {
               })}
               {hasMore && (
                 <div className="pt-2 text-center">
-                  <Button variant="outline" size="sm" onClick={() => loadActivities(false, activities.length)} disabled={loadingMore}>
+                  <Button variant="outline" size="sm" onClick={() => activity.loadMore()} disabled={loadingMore}>
                     {loadingMore ? 'Loading…' : 'Load more'}
                   </Button>
                 </div>
