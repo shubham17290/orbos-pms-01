@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,8 +9,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
+import { useHabits, useHabitEntriesForHabits } from '@/hooks/use-habits';
 import { toast } from 'sonner';
-import { fetchHabits, createHabit, updateHabit, deleteHabit, toggleHabitEntry, fetchHabitEntriesForHabits, computeStreak } from '@backend/services/habits.service';
+import { createHabit, updateHabit, deleteHabit, toggleHabitEntry, computeStreak } from '@backend/services/habits.service';
 import { todayKey, formatDateKey, toDateKey } from '@/lib/dates';
 import { startOfMonth, endOfMonth, eachDayOfInterval, format, isSameMonth, isSameDay, subMonths, addMonths, getDay } from 'date-fns';
 import { Repeat, Plus, Clock, Trash2, Edit, Activity, CheckCircle2, Flame, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -21,48 +22,50 @@ import { EmptyState } from '@/components/shared/empty-state';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+// Stable fallbacks: `?? []` would create a new array/object every render and
+// re-trigger the streaks effect (which depends on these values) forever.
+const EMPTY_HABITS: Habit[] = [];
+const EMPTY_ENTRIES: Record<string, HabitEntry[]> = {};
+
 export default function HabitsPage() {
-  const { version, notifyDataChanged } = useDataRefresh();
-  const [habits, setHabits] = useState<Habit[]>([]);
-  const [entries, setEntries] = useState<Record<string, HabitEntry[]>>({});
+  const { notifyDataChanged, invalidate } = useDataRefresh();
+  // Habits and their entries go through the shared resources, so this page
+  // shares in-flight dedupe and the `habits` invalidation scope.
+  const habitsResource = useHabits();
+  const habits = habitsResource.data ?? EMPTY_HABITS;
+  const habitIds = useMemo(() => habits.map((h) => h.id), [habits]);
+  const entriesResource = useHabitEntriesForHabits(habitIds);
+  const entries = entriesResource.data ?? EMPTY_ENTRIES;
   const [streaks, setStreaks] = useState<Record<string, { current: number; longest: number }>>({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [openAdd, setOpenAdd] = useState(false);
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
   const [deletingHabit, setDeletingHabit] = useState<Habit | null>(null);
   const [selectedMonth, setSelectedMonth] = useState(new Date());
   const today = todayKey();
+  const loading =
+    (habitsResource.loading && !habitsResource.data) ||
+    (entriesResource.loading && !entriesResource.data);
+  const error = habitsResource.error ?? entriesResource.error;
 
   useEffect(() => {
     let active = true;
+    if (habits.length === 0) {
+      setStreaks({});
+      return () => {
+        active = false;
+      };
+    }
     (async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const hs = await fetchHabits();
-        if (!active) return;
-        setHabits(hs);
-        // One batched habit_entries query (was one per habit: 1+N loads).
-        const entriesByHabit = await fetchHabitEntriesForHabits(hs.map((h) => h.id));
-        if (!active) return;
-        setEntries(entriesByHabit);
-        const streaksByHabit: Record<string, { current: number; longest: number }> = {};
-        await Promise.all(hs.map(async (h) => {
-          streaksByHabit[h.id] = await computeStreak(h, entriesByHabit[h.id] ?? [], today);
-        }));
-        if (!active) return;
-        setStreaks(streaksByHabit);
-      } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : 'Something went wrong while loading.');
-      } finally {
-        if (active) setLoading(false);
-      }
+      const streaksByHabit: Record<string, { current: number; longest: number }> = {};
+      await Promise.all(habits.map(async (h) => {
+        streaksByHabit[h.id] = await computeStreak(h, entries[h.id] ?? [], today);
+      }));
+      if (active) setStreaks(streaksByHabit);
     })();
     return () => {
       active = false;
     };
-  }, [version, today]);
+  }, [habits, entries, today]);
 
   async function saveHabit(values: {
     name: string; description: string; category: string; frequency: 'daily' | 'weekly';
@@ -79,7 +82,7 @@ export default function HabitsPage() {
         await createHabit({ ...values, reminderPreference: false });
         toast.success('Habit created');
       }
-      notifyDataChanged();
+      invalidate('habits');
       setOpenAdd(false);
       setEditingHabit(null);
     } catch (err) {
@@ -90,7 +93,7 @@ export default function HabitsPage() {
   async function toggleHabit(habit: Habit, date: string, completed: boolean) {
     try {
       await toggleHabitEntry(habit.id, date, completed);
-      notifyDataChanged();
+      invalidate(['habits', 'activity']);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not update habit entry');
     }
@@ -100,7 +103,7 @@ export default function HabitsPage() {
     try {
       await deleteHabit(id);
       toast.success('Habit deleted');
-      notifyDataChanged();
+      invalidate('habits');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not delete habit');
     }
@@ -114,8 +117,9 @@ export default function HabitsPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="Habits" description="Build routines that stick with daily check-ins and streaks." />
-        <div className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
-          <div className="skeleton-shimmer h-8 w-32 mx-auto" />
+        <div role="status" aria-live="polite" className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
+          <span className="sr-only">Loading…</span>
+          <div aria-hidden="true" className="skeleton-shimmer h-8 w-32 mx-auto" />
         </div>
       </div>
     );
@@ -125,7 +129,7 @@ export default function HabitsPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="Habits" description="Build routines that stick with daily check-ins and streaks." />
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
+        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
           <p className="font-medium">Unable to load data.</p>
           <p className="text-sm">{error}</p>
           <Button onClick={() => notifyDataChanged()} size="sm">Retry</Button>

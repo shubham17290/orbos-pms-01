@@ -29,7 +29,7 @@ import type { Goal, Milestone, Task } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
 
 export default function GoalDetailPage({ params, searchParams }: { params: { id: string }; searchParams: { [key: string]: string | string[] | undefined } }) {
-  const { version, notifyDataChanged } = useDataRefresh();
+  const { version, notifyDataChanged, invalidate } = useDataRefresh();
   const goal = useGoal(params.id);
   // M2: progress is one shared rule (milestones-% -> linked-task-% -> manual),
   // so the detail page needs the tasks too — for the progress and the list.
@@ -39,14 +39,16 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
   const [openMilestone, setOpenMilestone] = useState(false);
   const [editingMilestone, setEditingMilestone] = useState<Milestone | null>(null);
   const [pendingDeleteMilestone, setPendingDeleteMilestone] = useState<Milestone | null>(null);
+  const [confirmDeleteGoal, setConfirmDeleteGoal] = useState(false);
   const router = useRouter();
 
-  if (goal.loading || tasks.loading) {
+  if ((goal.loading && !goal.data) || (tasks.loading && !tasks.data)) {
     return (
       <div className="space-y-6">
         <PageHeader title="Goal" description="" />
-        <div className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
-          <div className="skeleton-shimmer h-8 w-32 mx-auto" />
+        <div role="status" aria-live="polite" className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
+          <span className="sr-only">Loading…</span>
+          <div aria-hidden="true" className="skeleton-shimmer h-8 w-32 mx-auto" />
         </div>
       </div>
     );
@@ -58,7 +60,7 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
     return (
       <div className="space-y-6">
         <PageHeader title="Goal" description="" />
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
+        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
           <p className="font-medium">Unable to load this goal.</p>
           <p className="text-sm">{goal.error}</p>
           <Button onClick={() => notifyDataChanged()} size="sm">Retry</Button>
@@ -109,10 +111,27 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
           if (!milestone) return;
           try {
             await deleteMilestone(milestone.id);
-            notifyDataChanged();
+            invalidate(['goals', 'activity']);
             toast.success('Milestone deleted');
           } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Could not delete the milestone');
+          }
+        }}
+      />
+      <ConfirmDialog
+        open={confirmDeleteGoal}
+        onOpenChange={setConfirmDeleteGoal}
+        title="Delete goal?"
+        description={`Delete "${g.title}" and all its milestones? This cannot be undone.`}
+        confirmLabel="Delete goal"
+        onConfirm={async () => {
+          try {
+            await deleteGoal(g.id);
+            invalidate(['goals', 'tasks', 'activity']);
+            toast.success('Goal deleted');
+            router.push('/goals');
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Could not delete the goal');
           }
         }}
       />
@@ -284,18 +303,7 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
                 </Button>
                 <Button
                   variant="destructive"
-                  onClick={async () => {
-                    if (window.confirm('Delete this goal and all its milestones?')) {
-                      try {
-                        await deleteGoal(g.id);
-                        notifyDataChanged();
-                        toast.success('Goal deleted');
-                        router.push('/goals');
-                      } catch (err) {
-                        toast.error(err instanceof Error ? err.message : 'Could not delete the goal');
-                      }
-                    }
-                  }}
+                  onClick={() => setConfirmDeleteGoal(true)}
                   className="w-full gap-1.5"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden /> Delete goal
@@ -310,7 +318,7 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
 
   function toggleMilestone(id: string, completed: boolean) {
     updateMilestone(id, { completed }).then(() => {
-      notifyDataChanged();
+      invalidate(['goals', 'activity']);
     }).catch((err) => {
       toast.error(err instanceof Error ? err.message : 'Could not update milestone');
     });
@@ -345,7 +353,7 @@ function MilestoneFormDialog({ open, onOpenChange, goalId, milestone }: {
 }
 
 function MilestoneForm({ goalId, milestone, onDone }: { goalId: string; milestone: Milestone | null; onDone: () => void }) {
-  const { notifyDataChanged } = useDataRefresh();
+  const { invalidate } = useDataRefresh();
   const [saving, setSaving] = useState(false);
   const form = useForm<MilestoneFormValues>({
     resolver: zodResolver(milestoneFormSchema),
@@ -369,7 +377,7 @@ function MilestoneForm({ goalId, milestone, onDone }: { goalId: string; mileston
         await createMilestone({ goalId, title: values.title, dueDate: values.dueDate || null });
         toast.success('Milestone added');
       }
-      notifyDataChanged();
+      invalidate(['goals', 'activity']);
       onDone();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not save the milestone');

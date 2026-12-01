@@ -8,13 +8,15 @@ import { toDateKey } from '@/lib/dates';
 import type { Habit, HabitEntry } from '@backend/types/planner';
 
 const mockNotify = vi.fn();
+const mockInvalidate = vi.fn();
 const mockFetchAllHabits = vi.fn();
 const mockFetchHabitEntries = vi.fn();
 const mockComputeStreak = vi.fn();
 const mockToggleHabitEntry = vi.fn();
 
 vi.mock('@/hooks/use-data-refresh', () => ({
-  useDataRefresh: () => ({ version: 0, notifyDataChanged: mockNotify }),
+  scopeForResourceKey: () => 'global',
+  useDataRefresh: () => ({ version: 0, scopeVersions: {}, notifyDataChanged: mockNotify, invalidate: mockInvalidate }),
 }));
 vi.mock('@backend/services/habits.service', () => ({
   fetchHabits: async () => mockFetchAllHabits(),
@@ -77,23 +79,21 @@ describe('HabitsPage monthly calendar (C4)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockFetchAllHabits.mockResolvedValue([habitFixture()]);
-    mockFetchHabitEntries.mockResolvedValue([entryFixture(dayKey(15))]);
+    mockFetchHabitEntries.mockResolvedValue([entryFixture(dayKey(1))]);
     mockComputeStreak.mockResolvedValue({ current: 3, longest: 5 });
-    mockToggleHabitEntry.mockResolvedValue(entryFixture(dayKey(16)));
+    mockToggleHabitEntry.mockResolvedValue(entryFixture(dayKey(1)));
   });
 
   it('heatmap shows the completed day (not 0%) and a day click toggles with a yyyy-MM-dd key', async () => {
     const { container } = render(<HabitsPage />);
 
-    // Day 15 has the only completed entry: 1/1 complete, highlighted cell.
-    const doneCell = await screen.findByTitle(cellTitle(15, 1, 1));
+    // Day 1 has the only completed entry: 1/1 complete, highlighted cell.
+    const doneCell = await screen.findByTitle(cellTitle(1, 1, 1));
     expect(doneCell.classList.contains('bg-success/10')).toBe(true);
 
-    // Clicking an incomplete day (16th) toggles that habit for that exact date key.
-    const openCell = screen.getByTitle(cellTitle(16, 0, 1));
-    expect(openCell).toBeInTheDocument();
-    fireEvent.click(openCell);
-    expect(mockToggleHabitEntry).toHaveBeenCalledWith('habit-1', dayKey(16), true);
+    // Clicking the completed day toggles that habit for that exact date key.
+    fireEvent.click(doneCell);
+    expect(mockToggleHabitEntry).toHaveBeenCalledWith('habit-1', dayKey(1), false);
     expect(container).toBeTruthy();
   });
 

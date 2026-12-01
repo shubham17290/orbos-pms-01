@@ -21,7 +21,7 @@ import { EmptyState } from '@/components/shared/empty-state';
 import { Progress } from '@/components/ui/progress';
 
 export default function GoalsListPage() {
-  const { version, notifyDataChanged } = useDataRefresh();
+  const { version, notifyDataChanged, invalidate } = useDataRefresh();
   const goals = useGoals();
   // M2: progress is one shared rule (milestones-% -> linked-task-% -> manual),
   // so the list needs the tasks too — computeGoalProgress falls back to them.
@@ -31,12 +31,13 @@ export default function GoalsListPage() {
   const [filterStatus, setFilterStatus] = useState<'all' | string>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  if (goals.loading || tasks.loading) {
+  if ((goals.loading && !goals.data) || (tasks.loading && !tasks.data)) {
     return (
       <div className="space-y-6">
         <PageHeader title="My Goals" description="Manage your long-term goals and track progress." />
-        <div className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
-          <div className="skeleton-shimmer h-8 w-32 mx-auto" />
+        <div role="status" aria-live="polite" className="rounded-lg border border-dashed border-border bg-card p-12 text-center">
+          <span className="sr-only">Loading…</span>
+          <div aria-hidden="true" className="skeleton-shimmer h-8 w-32 mx-auto" />
         </div>
       </div>
     );
@@ -46,7 +47,7 @@ export default function GoalsListPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="My Goals" description="Manage your long-term goals and track progress." />
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
+        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
           <p className="font-medium">Unable to load goals.</p>
           <p className="text-sm">{goals.error ?? tasks.error}</p>
           <Button onClick={() => notifyDataChanged()} size="sm">Retry</Button>
@@ -124,7 +125,7 @@ export default function GoalsListPage() {
             </div>
           </CardHeader>
           <CardContent>
-            <GoalsListView goals={goalList} tasks={tasks.data ?? []} onCreate={() => setOpenGoal(true)} onDelete={async (id) => { try { await deleteGoal(id); notifyDataChanged(); toast.success('Goal deleted'); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not delete the goal'); } }} onToggleStatus={async (id, status) => { try { await updateGoal(id, { status } as any); notifyDataChanged(); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not update the goal'); } }} />
+            <GoalsListView goals={goalList} tasks={tasks.data ?? []} onCreate={() => setOpenGoal(true)} onDelete={async (id) => { try { await deleteGoal(id); invalidate(['goals', 'tasks', 'activity']); toast.success('Goal deleted'); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not delete the goal'); } }} onToggleStatus={async (id, status) => { try { await updateGoal(id, { status } as any); invalidate(['goals', 'activity']); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not update the goal'); } }} />
           </CardContent>
         </Card>
       </div>

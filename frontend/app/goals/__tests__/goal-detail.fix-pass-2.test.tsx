@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import type { Goal, Task } from '@backend/types/planner';
 
 const mockNotify = vi.fn();
+const mockInvalidate = vi.fn();
 const mockNotFound = vi.fn();
 const mockPush = vi.fn();
 const mockUseGoal = vi.fn();
@@ -16,7 +17,8 @@ const mockUpdateMilestone = vi.fn();
 const mockCreateMilestone = vi.fn();
 
 vi.mock('@/hooks/use-data-refresh', () => ({
-  useDataRefresh: () => ({ version: 0, notifyDataChanged: mockNotify }),
+  scopeForResourceKey: () => 'global',
+  useDataRefresh: () => ({ version: 0, scopeVersions: {}, notifyDataChanged: mockNotify, invalidate: mockInvalidate }),
 }));
 vi.mock('@/hooks/use-planner-data', () => ({
   useGoal: (...args: unknown[]) => mockUseGoal(...args),

@@ -11,6 +11,7 @@ const updateMilestone = vi.fn();
 const deleteMilestone = vi.fn();
 const deleteGoal = vi.fn();
 const notifyDataChanged = vi.fn();
+const invalidate = vi.fn();
 const push = vi.fn();
 
 vi.mock('@backend/services/goals.service', () => ({
@@ -31,7 +32,8 @@ vi.mock('@/hooks/use-planner-data', () => ({
 }));
 
 vi.mock('@/hooks/use-data-refresh', () => ({
-  useDataRefresh: () => ({ version: 0, notifyDataChanged }),
+  scopeForResourceKey: () => 'global',
+  useDataRefresh: () => ({ version: 0, scopeVersions: {}, notifyDataChanged, invalidate }),
 }));
 
 vi.mock('next/navigation', () => ({

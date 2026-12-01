@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useGoals, useTasks } from '@/hooks/use-planner-data';
+import { useHabits, useHabitEntriesForHabits } from '@/hooks/use-habits';
 import { buildDashboardStats } from '@/features/dashboard/utils/dashboard-stats';
 import { todayKey, formatDateKey, formatTimeKey } from '@/lib/dates';
 import { PageHeader } from '@/components/shared/page-header';
@@ -15,7 +16,7 @@ import { GoalFormDialog } from '@/features/goals/components/goal-form-dialog';
 import { Plus, CheckCircle2, Clock, Target, Activity, TrendingUp, Calendar, RefreshCw } from 'lucide-react';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
-import { toggleHabitEntry, fetchHabits, fetchHabitEntriesForHabits } from '@backend/services/habits.service';
+import { toggleHabitEntry } from '@backend/services/habits.service';
 import type { Habit, HabitEntry } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
 import { StatCard } from '@/components/shared/stat-card';
@@ -23,44 +24,39 @@ import { SectionHeader } from '@/components/shared/section-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { List } from 'lucide-react';
 
+// Stable fallback: `?? []` would create a new array every render, re-running
+// the entry-mirroring effect (and its state update) on every render.
+const EMPTY_HABITS: Habit[] = [];
+
 export default function DashboardPage() {
-  const { version, notifyDataChanged } = useDataRefresh();
+  const { notifyDataChanged, invalidate } = useDataRefresh();
   const goals = useGoals();
   const tasks = useTasks();
   const today = todayKey();
-  const [habits, setHabits] = useState<Habit[]>([]);
+  // Habits go through the same shared hook as every other page, so the
+  // Dashboard shares the in-flight dedupe and the `habits` invalidation
+  // scope instead of running its own copy of the fetch lifecycle.
+  const habitsResource = useHabits();
+  const habits = habitsResource.data ?? EMPTY_HABITS;
+  const habitIds = useMemo(() => habits.map((h) => h.id), [habits]);
+  const entriesResource = useHabitEntriesForHabits(habitIds, today);
   const [todayEntries, setTodayEntries] = useState<Record<string, HabitEntry>>({});
-  const [habitLoading, setHabitLoading] = useState(true);
   const [openTask, setOpenTask] = useState(false);
   const [editingTask, setEditingTask] = useState<import('@backend/types/planner').Task | null>(null);
   const [openGoal, setOpenGoal] = useState(false);
 
+  // Mirror the batched entries into the id -> entry map the template uses.
+  // Runs whenever the resource data or the habit set changes.
   useEffect(() => {
-    let active = true;
-    (async () => {
-      setHabitLoading(true);
-      try {
-        const hs = await fetchHabits();
-        if (!active) return;
-        setHabits(hs);
-        // One batched habit_entries query for today only (was one
-        // getHabitEntry per habit: 1+N loads).
-        const grouped = await fetchHabitEntriesForHabits(hs.map((h) => h.id), { date: today });
-        const entries: Record<string, HabitEntry> = {};
-        for (const h of hs) {
-          const entry = grouped[h.id]?.[0];
-          if (entry) entries[h.id] = entry;
-        }
-        if (!active) return;
-        setTodayEntries(entries);
-      } finally {
-        if (active) setHabitLoading(false);
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [version, today]);
+    const grouped = entriesResource.data;
+    if (!grouped) return;
+    const entries: Record<string, HabitEntry> = {};
+    for (const habit of habits) {
+      const entry = grouped[habit.id]?.[0];
+      if (entry) entries[habit.id] = entry;
+    }
+    setTodayEntries(entries);
+  }, [entriesResource.data, habits]);
 
   // Memoized: buildDashboardStats is pure, so it only recomputes when the
   // underlying data changes. This must stay above the early returns below —
@@ -72,11 +68,17 @@ export default function DashboardPage() {
 
   // Stale-while-revalidate: show the skeleton only when there is no data yet,
   // so a refresh keeps the current dashboard visible instead of flashing.
-  if ((goals.loading && !goals.data) || (tasks.loading && !tasks.data) || (habitLoading && habits.length === 0)) {
+  if (
+    (goals.loading && !goals.data) ||
+    (tasks.loading && !tasks.data) ||
+    (habitsResource.loading && !habitsResource.data) ||
+    (entriesResource.loading && !entriesResource.data)
+  ) {
     return (
-      <div className="space-y-6">
+      <div role="status" aria-live="polite" className="space-y-6">
         <PageHeader title="Overview" description="Your personal command center" />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <span className="sr-only">Loading…</span>
+        <div aria-hidden="true" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[1, 2, 3, 4].map((i) => (
             <Card key={i} className="h-28">
               <CardContent className="p-5">
@@ -108,13 +110,15 @@ export default function DashboardPage() {
     );
   }
 
-  if (goals.error || tasks.error) {
+  if (goals.error || tasks.error || habitsResource.error || entriesResource.error) {
     return (
       <div className="space-y-6">
         <PageHeader title="Overview" description="Your personal command center" />
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
+        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 p-6 text-destructive">
           <p className="font-medium">Unable to load data.</p>
-          <p className="text-sm">{goals.error ?? tasks.error}</p>
+          <p className="text-sm">
+            {goals.error ?? tasks.error ?? habitsResource.error ?? entriesResource.error}
+          </p>
           <Button onClick={() => notifyDataChanged()} size="sm">Retry</Button>
         </div>
       </div>
@@ -125,7 +129,7 @@ export default function DashboardPage() {
     try {
       const entry = await toggleHabitEntry(habitId, date, completed);
       setTodayEntries((prev) => ({ ...prev, [habitId]: entry }));
-      notifyDataChanged();
+      invalidate(['habits', 'activity']);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not update habit');
     }
@@ -222,7 +226,7 @@ export default function DashboardPage() {
                               try {
                                 const { updateTask } = await import('@backend/services/tasks.service');
                                 await updateTask(t.id, { status: t.status === 'completed' ? 'todo' : 'completed' } as any);
-                                notifyDataChanged();
+                                invalidate(['tasks', 'activity']);
                               } catch (err) {
                                 toast.error(err instanceof Error ? err.message : 'Could not update task');
                               }
@@ -232,7 +236,7 @@ export default function DashboardPage() {
                               try {
                                 const { deleteTask } = await import('@backend/services/tasks.service');
                                 await deleteTask(task.id);
-                                notifyDataChanged();
+                                invalidate(['tasks', 'activity']);
                                 toast.success('Task deleted');
                               } catch (err) {
                                 toast.error(err instanceof Error ? err.message : 'Could not delete task');

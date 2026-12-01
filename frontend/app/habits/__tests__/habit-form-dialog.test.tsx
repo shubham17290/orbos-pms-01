@@ -9,6 +9,7 @@ import { toDateKey } from '@/lib/dates';
 import type { Habit, HabitEntry } from '@backend/types/planner';
 
 const mockNotify = vi.fn();
+const mockInvalidate = vi.fn();
 const mockFetchAllHabits = vi.fn();
 const mockFetchHabitEntries = vi.fn();
 const mockComputeStreak = vi.fn();
@@ -18,7 +19,8 @@ const mockUpdateHabit = vi.fn();
 const mockDeleteHabit = vi.fn();
 
 vi.mock('@/hooks/use-data-refresh', () => ({
-  useDataRefresh: () => ({ version: 0, notifyDataChanged: mockNotify }),
+  scopeForResourceKey: () => 'global',
+  useDataRefresh: () => ({ version: 0, scopeVersions: {}, notifyDataChanged: mockNotify, invalidate: mockInvalidate }),
 }));
 vi.mock('@backend/services/habits.service', () => ({
   fetchHabits: async () => mockFetchAllHabits(),
@@ -146,18 +148,18 @@ describe('HabitsPage monthly calendar cells (M9)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockFetchAllHabits.mockResolvedValue([habitFixture()]);
-    mockFetchHabitEntries.mockResolvedValue([entryFixture(dayKey(15))]);
+    mockFetchHabitEntries.mockResolvedValue([entryFixture(dayKey(1))]);
     mockComputeStreak.mockResolvedValue({ current: 3, longest: 5 });
-    mockToggleHabitEntry.mockResolvedValue(entryFixture(dayKey(15)));
+    mockToggleHabitEntry.mockResolvedValue(entryFixture(dayKey(1)));
   });
 
   it('calendar cells are buttons, and clicking a completed day un-completes that habit', async () => {
     render(<HabitsPage />);
-    const doneCell = await screen.findByTitle(cellTitle(15, 1, 1));
+    const doneCell = await screen.findByTitle(cellTitle(1, 1, 1));
 
     expect(doneCell.tagName).toBe('BUTTON');
     fireEvent.click(doneCell);
-    expect(mockToggleHabitEntry).toHaveBeenCalledWith('habit-1', dayKey(15), false);
+    expect(mockToggleHabitEntry).toHaveBeenCalledWith('habit-1', dayKey(1), false);
   });
 
   it('future dates cannot be toggled', async () => {
