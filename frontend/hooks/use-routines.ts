@@ -3,6 +3,7 @@
 import { useCallback } from 'react';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { useAsyncResource } from '@/hooks/use-async-resource';
+import { resourceKeys, resourceScopes } from '@/lib/resource-keys';
 import {
   fetchRoutines,
   fetchRoutine,
@@ -17,11 +18,11 @@ import {
 import type { Routine, RoutineActivity } from '@backend/types/planner';
 
 export function useRoutines() {
-  return useAsyncResource<Routine[]>('routines', fetchRoutines);
+  return useAsyncResource<Routine[]>(resourceKeys.routines, fetchRoutines);
 }
 
 export function useRoutine(id: string) {
-  return useAsyncResource<Routine | null>(`routine:${id}`, () => fetchRoutine(id));
+  return useAsyncResource<Routine | null>(resourceKeys.routine(id), () => fetchRoutine(id));
 }
 
 export function useRoutineActions() {
@@ -30,7 +31,7 @@ export function useRoutineActions() {
   const addRoutine = useCallback(
     async (input: Parameters<typeof createRoutine>[0]) => {
       await createRoutine(input);
-      invalidate('routines');
+      invalidate(resourceScopes.routines);
     },
     [invalidate],
   );
@@ -38,7 +39,7 @@ export function useRoutineActions() {
   const editRoutine = useCallback(
     async (id: string, patch: Parameters<typeof updateRoutine>[1]) => {
       await updateRoutine(id, patch);
-      invalidate('routines');
+      invalidate(resourceScopes.routines);
     },
     [invalidate],
   );
@@ -46,7 +47,7 @@ export function useRoutineActions() {
   const removeRoutine = useCallback(
     async (id: string) => {
       await deleteRoutine(id);
-      invalidate('routines');
+      invalidate(resourceScopes.routines);
     },
     [invalidate],
   );
@@ -54,7 +55,7 @@ export function useRoutineActions() {
   const addActivity = useCallback(
     async (routineId: string, input: { title: string; durationMinutes: number }) => {
       await addRoutineActivity({ routineId, ...input });
-      invalidate('routines');
+      invalidate(resourceScopes.routines);
     },
     [invalidate],
   );
@@ -62,7 +63,7 @@ export function useRoutineActions() {
   const editActivity = useCallback(
     async (id: string, patch: Parameters<typeof updateRoutineActivity>[1]) => {
       await updateRoutineActivity(id, patch);
-      invalidate('routines');
+      invalidate(resourceScopes.routines);
     },
     [invalidate],
   );
@@ -70,7 +71,7 @@ export function useRoutineActions() {
   const removeActivity = useCallback(
     async (id: string) => {
       await deleteRoutineActivity(id);
-      invalidate('routines');
+      invalidate(resourceScopes.routines);
     },
     [invalidate],
   );
@@ -78,7 +79,7 @@ export function useRoutineActions() {
   const reorderActivities = useCallback(
     async (routineId: string, orderedIds: string[]) => {
       await reorderRoutineActivities(routineId, orderedIds);
-      invalidate('routines');
+      invalidate(resourceScopes.routines);
     },
     [invalidate],
   );

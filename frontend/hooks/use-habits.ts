@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { useAsyncResource } from '@/hooks/use-async-resource';
+import { resourceKeys, resourceScopes } from '@/lib/resource-keys';
 import {
   fetchHabits,
   fetchHabit,
@@ -17,15 +18,15 @@ import {
 import type { Habit, HabitEntry } from '@backend/types/planner';
 
 export function useHabits() {
-  return useAsyncResource<Habit[]>('habits', fetchHabits);
+  return useAsyncResource<Habit[]>(resourceKeys.habits, fetchHabits);
 }
 
 export function useHabit(id: string) {
-  return useAsyncResource<Habit | null>(`habit:${id}`, () => fetchHabit(id));
+  return useAsyncResource<Habit | null>(resourceKeys.habit(id), () => fetchHabit(id));
 }
 
 export function useHabitEntries(habitId: string) {
-  return useAsyncResource<HabitEntry[]>(`habit-entries:${habitId}`, () =>
+  return useAsyncResource<HabitEntry[]>(resourceKeys.habitEntries(habitId), () =>
     fetchHabitEntries(habitId),
   );
 }
@@ -37,9 +38,9 @@ export function useHabitEntries(habitId: string) {
  * mapped to the `habits` scope, so checking a habit refreshes it.
  */
 export function useHabitEntriesForHabits(ids: string[], date?: string) {
-  const key = `habit-entries-bulk:${date ?? 'all'}:${[...ids].sort().join(',')}`;
-  return useAsyncResource<Record<string, HabitEntry[]>>(key, () =>
-    fetchHabitEntriesForHabits(ids, date ? { date } : undefined),
+  return useAsyncResource<Record<string, HabitEntry[]>>(
+    resourceKeys.habitEntriesBulk(date, ids),
+    () => fetchHabitEntriesForHabits(ids, date ? { date } : undefined),
   );
 }
 
@@ -60,7 +61,7 @@ export function useHabitActions() {
   const addHabit = useCallback(
     async (input: Parameters<typeof createHabit>[0]) => {
       await createHabit(input);
-      invalidate('habits');
+      invalidate(resourceScopes.habits);
     },
     [invalidate],
   );
@@ -68,7 +69,7 @@ export function useHabitActions() {
   const editHabit = useCallback(
     async (id: string, patch: Parameters<typeof updateHabit>[1]) => {
       await updateHabit(id, patch);
-      invalidate('habits');
+      invalidate(resourceScopes.habits);
     },
     [invalidate],
   );
@@ -76,7 +77,7 @@ export function useHabitActions() {
   const removeHabit = useCallback(
     async (id: string) => {
       await deleteHabit(id);
-      invalidate('habits');
+      invalidate(resourceScopes.habits);
     },
     [invalidate],
   );
@@ -85,7 +86,7 @@ export function useHabitActions() {
     async (habitId: string, date: string, completed: boolean) => {
       await toggleHabitEntry(habitId, date, completed);
       // Habit checks also write an activity log entry.
-      invalidate(['habits', 'activity']);
+      invalidate([resourceScopes.habits, resourceScopes.activity]);
     },
     [invalidate],
   );

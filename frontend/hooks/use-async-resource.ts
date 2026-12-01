@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { scopeForResourceKey, useDataRefresh } from '@/hooks/use-data-refresh';
+import { useDataRefresh } from '@/hooks/use-data-refresh';
+import { scopeForResourceKey, type ResourceKey } from '@/lib/resource-keys';
 
 export interface AsyncResource<T> {
   data: T | null;
@@ -42,12 +43,14 @@ export function clearInflightLoads(): void {
  * Previously copy-pasted in use-activity, use-habits, use-planner-data and
  * use-routines (mission audit M18); now the single implementation.
  */
-export function useAsyncResource<T>(key: string, load: () => Promise<T>): AsyncResource<T> {
+export function useAsyncResource<T>(key: ResourceKey | string, load: () => Promise<T>): AsyncResource<T> {
   const { version, scopeVersions, notifyDataChanged } = useDataRefresh();
   const scope = scopeForResourceKey(key);
   // The per-scope counter is the targeted part: a mutation that invalidates
   // only its own scope refetches only the resources mapped to it. The global
   // `version` stays for explicit "refresh everything" paths (retry buttons).
+  // Unknown keys are mapped to 'global' by scopeForResourceKey, which keeps
+  // them on the (conservative) global-only path rather than a wrong scope.
   const scopeVersion = scope === 'global' ? 0 : (scopeVersions?.[scope] ?? 0);
   const [state, setState] = useState<{ data: T | null; loading: boolean; error: string | null }>({
     data: null,
