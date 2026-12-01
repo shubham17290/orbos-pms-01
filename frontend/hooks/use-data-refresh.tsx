@@ -1,27 +1,24 @@
 'use client';
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import {
+  RESOURCE_SCOPES,
+  resourceScopes,
+  scopeForResourceKey,
+  type ResourceScope,
+} from '@/lib/resource-keys';
 
 /**
  * Coarse resource scopes used for targeted invalidation. Mutations bump only
  * the scopes they touch (e.g. checking a habit invalidates `habits`), so
  * unrelated resources (tasks, goals) keep their data and do not refetch.
+ *
+ * The scopes, key builders and key-to-scope mapping live in
+ * `frontend/lib/resource-keys.ts`; they are re-exported here so existing
+ * importers keep working.
  */
-export const RESOURCE_SCOPES = ['goals', 'tasks', 'habits', 'routines', 'activity'] as const;
-export type ResourceScope = (typeof RESOURCE_SCOPES)[number];
-
-/**
- * Maps an async-resource key to its invalidation scope. Keys are the strings
- * passed to `useAsyncResource` (e.g. `goals`, `goal:<id>`, `habit-entries:*`).
- */
-export function scopeForResourceKey(key: string): ResourceScope | 'global' {
-  if (key === 'goals' || key.startsWith('goal:')) return 'goals';
-  if (key === 'tasks') return 'tasks';
-  if (key === 'habits' || key.startsWith('habit:') || key.startsWith('habit-entries')) return 'habits';
-  if (key === 'routines' || key.startsWith('routine:')) return 'routines';
-  if (key === 'activities') return 'activity';
-  return 'global';
-}
+export { RESOURCE_SCOPES, resourceScopes, scopeForResourceKey };
+export type { ResourceScope };
 
 interface DataRefreshValue {
   /** Global version — retained for retry/refresh paths that should reload everything. */
