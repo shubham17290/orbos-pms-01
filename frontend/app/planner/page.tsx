@@ -10,6 +10,7 @@ import { formatDateKey, todayKey, formatTimeKey, toDateKey } from '@/lib/dates';
 import { Calendar, ChevronLeft, ChevronRight, List, Target } from 'lucide-react';
 import { getCurrentUser } from '@backend/services/auth.service';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
+import { resourceScopes } from '@/lib/resource-keys';
 import { toast } from 'sonner';
 import { addDays, startOfWeek, endOfWeek, format, isWithinInterval } from 'date-fns';
 import { cn } from '@/lib/utils';
@@ -126,13 +127,13 @@ export default function PlannerPage() {
               <DayView date={selectedDate} tasks={dayTasks} today={today} onAdd={() => setOpenTask(true)} onToggle={async (id, status) => {
                 const { updateTask } = await import('@backend/services/tasks.service');
                 await updateTask(id, { status } as any);
-                invalidate(['tasks', 'activity']);
+                invalidate([resourceScopes.tasks, resourceScopes.activity]);
               }} />
             ) : (
               <WeekView days={weekDays} tasks={weekTasks} today={today} onToggle={async (id, status) => {
                 const { updateTask } = await import('@backend/services/tasks.service');
                 await updateTask(id, { status } as any);
-                invalidate(['tasks', 'activity']);
+                invalidate([resourceScopes.tasks, resourceScopes.activity]);
               }} />
             )}
           </CardContent>

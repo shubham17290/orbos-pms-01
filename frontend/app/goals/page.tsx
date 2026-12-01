@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Search, Plus, List, Target, Trash2 } from 'lucide-react';
 import { GOAL_CATEGORIES, GOAL_STATUSES } from '@backend/constants/planner';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
+import { resourceScopes } from '@/lib/resource-keys';
 import { toast } from 'sonner';
 import { deleteGoal, updateGoal } from '@backend/services/goals.service';
 import { GoalFormDialog } from '@/features/goals/components/goal-form-dialog';
@@ -125,7 +126,7 @@ export default function GoalsListPage() {
             </div>
           </CardHeader>
           <CardContent>
-            <GoalsListView goals={goalList} tasks={tasks.data ?? []} onCreate={() => setOpenGoal(true)} onDelete={async (id) => { try { await deleteGoal(id); invalidate(['goals', 'tasks', 'activity']); toast.success('Goal deleted'); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not delete the goal'); } }} onToggleStatus={async (id, status) => { try { await updateGoal(id, { status } as any); invalidate(['goals', 'activity']); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not update the goal'); } }} />
+            <GoalsListView goals={goalList} tasks={tasks.data ?? []} onCreate={() => setOpenGoal(true)} onDelete={async (id) => { try { await deleteGoal(id); invalidate([resourceScopes.goals, resourceScopes.tasks, resourceScopes.activity]); toast.success('Goal deleted'); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not delete the goal'); } }} onToggleStatus={async (id, status) => { try { await updateGoal(id, { status } as any); invalidate([resourceScopes.goals, resourceScopes.activity]); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not update the goal'); } }} />
           </CardContent>
         </Card>
       </div>

@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
+import { resourceScopes } from '@/lib/resource-keys';
 import { useHabits, useHabitEntriesForHabits } from '@/hooks/use-habits';
 import { toast } from 'sonner';
 import { createHabit, updateHabit, deleteHabit, toggleHabitEntry, computeStreak } from '@backend/services/habits.service';
@@ -82,7 +83,7 @@ export default function HabitsPage() {
         await createHabit({ ...values, reminderPreference: false });
         toast.success('Habit created');
       }
-      invalidate('habits');
+      invalidate(resourceScopes.habits);
       setOpenAdd(false);
       setEditingHabit(null);
     } catch (err) {
@@ -93,7 +94,7 @@ export default function HabitsPage() {
   async function toggleHabit(habit: Habit, date: string, completed: boolean) {
     try {
       await toggleHabitEntry(habit.id, date, completed);
-      invalidate(['habits', 'activity']);
+      invalidate([resourceScopes.habits, resourceScopes.activity]);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not update habit entry');
     }
@@ -103,7 +104,7 @@ export default function HabitsPage() {
     try {
       await deleteHabit(id);
       toast.success('Habit deleted');
-      invalidate('habits');
+      invalidate(resourceScopes.habits);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not delete habit');
     }

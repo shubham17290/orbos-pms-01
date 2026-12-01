@@ -10,6 +10,7 @@ import { TaskFormDialog } from '@/features/tasks/components/task-form-dialog';
 import { formatDateKey, todayKey, formatTimeKey, toDateKey } from '@/lib/dates';
 import { Calendar, Plus, ChevronLeft, ChevronRight, Target } from 'lucide-react';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
+import { resourceScopes } from '@/lib/resource-keys';
 import { toast } from 'sonner';
 import { updateTask } from '@backend/services/tasks.service';
 import type { Goal, Task } from '@backend/types/planner';
@@ -232,7 +233,7 @@ export default function CalendarPage() {
                             onChange={async () => {
                               try {
                                 await updateTask(task.id, { status: task.status === 'completed' ? 'todo' : 'completed' } as any);
-                                invalidate(['tasks', 'activity']);
+                                invalidate([resourceScopes.tasks, resourceScopes.activity]);
                               } catch (err) {
                                 toast.error(err instanceof Error ? err.message : 'Could not update task');
                               }

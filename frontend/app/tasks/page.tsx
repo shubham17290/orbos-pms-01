@@ -11,6 +11,7 @@ import { Search, Plus, List, Kanban, CheckSquare, Pencil } from 'lucide-react';
 import { todayKey } from '@/lib/dates';
 import { PRIORITIES, TASK_STATUSES, DEFAULT_TASK_CATEGORIES } from '@backend/constants/planner';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
+import { resourceScopes } from '@/lib/resource-keys';
 import { toast } from 'sonner';
 import { deleteTask, updateTask } from '@backend/services/tasks.service';
 import { TaskFormDialog } from '@/features/tasks/components/task-form-dialog';
@@ -146,9 +147,9 @@ function TasksPageContent() {
           </CardHeader>
           <CardContent>
             {view === 'list' ? (
-              <TasksListView tasks={taskList} goalTitles={goalTitles} highlightTaskId={highlightTaskId} onCreate={() => setOpenTask(true)} onToggle={async (id, status) => { try { await updateTask(id, { status } as any); invalidate(['tasks', 'activity']); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not update task'); } }} onEdit={(task) => setEditingTask(task)} onDelete={async (id) => { try { await deleteTask(id); invalidate(['tasks', 'activity']); toast.success('Task deleted'); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not delete task'); } }} />
+              <TasksListView tasks={taskList} goalTitles={goalTitles} highlightTaskId={highlightTaskId} onCreate={() => setOpenTask(true)} onToggle={async (id, status) => { try { await updateTask(id, { status } as any); invalidate([resourceScopes.tasks, resourceScopes.activity]); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not update task'); } }} onEdit={(task) => setEditingTask(task)} onDelete={async (id) => { try { await deleteTask(id); invalidate([resourceScopes.tasks, resourceScopes.activity]); toast.success('Task deleted'); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not delete task'); } }} />
             ) : (
-              <TaskKanban tasks={taskList} today={today} goalTitles={goalTitles} onMove={(task, status) => { updateTask(task.id, { status } as any).then(() => invalidate(['tasks', 'activity'])).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not move task')); }} onEdit={(task) => setEditingTask(task)} onDelete={(task) => { deleteTask(task.id).then(() => { invalidate(['tasks', 'activity']); toast.success('Task deleted'); }).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not delete task')); }} />
+              <TaskKanban tasks={taskList} today={today} goalTitles={goalTitles} onMove={(task, status) => { updateTask(task.id, { status } as any).then(() => invalidate([resourceScopes.tasks, resourceScopes.activity])).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not move task')); }} onEdit={(task) => setEditingTask(task)} onDelete={(task) => { deleteTask(task.id).then(() => { invalidate([resourceScopes.tasks, resourceScopes.activity]); toast.success('Task deleted'); }).catch((err) => toast.error(err instanceof Error ? err.message : 'Could not delete task')); }} />
             )}
           </CardContent>
         </Card>

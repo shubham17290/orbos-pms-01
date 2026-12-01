@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
+import { resourceScopes } from '@/lib/resource-keys';
 import { toast } from 'sonner';
 import { deleteGoal, createMilestone, updateMilestone, deleteMilestone } from '@backend/services/goals.service';
 import { milestoneFormSchema, type MilestoneFormValues } from '@/lib/validations/planner';
@@ -111,7 +112,7 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
           if (!milestone) return;
           try {
             await deleteMilestone(milestone.id);
-            invalidate(['goals', 'activity']);
+            invalidate([resourceScopes.goals, resourceScopes.activity]);
             toast.success('Milestone deleted');
           } catch (err) {
             toast.error(err instanceof Error ? err.message : 'Could not delete the milestone');
@@ -127,7 +128,7 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
         onConfirm={async () => {
           try {
             await deleteGoal(g.id);
-            invalidate(['goals', 'tasks', 'activity']);
+            invalidate([resourceScopes.goals, resourceScopes.tasks, resourceScopes.activity]);
             toast.success('Goal deleted');
             router.push('/goals');
           } catch (err) {
@@ -318,7 +319,7 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
 
   function toggleMilestone(id: string, completed: boolean) {
     updateMilestone(id, { completed }).then(() => {
-      invalidate(['goals', 'activity']);
+      invalidate([resourceScopes.goals, resourceScopes.activity]);
     }).catch((err) => {
       toast.error(err instanceof Error ? err.message : 'Could not update milestone');
     });
@@ -377,7 +378,7 @@ function MilestoneForm({ goalId, milestone, onDone }: { goalId: string; mileston
         await createMilestone({ goalId, title: values.title, dueDate: values.dueDate || null });
         toast.success('Milestone added');
       }
-      invalidate(['goals', 'activity']);
+      invalidate([resourceScopes.goals, resourceScopes.activity]);
       onDone();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not save the milestone');

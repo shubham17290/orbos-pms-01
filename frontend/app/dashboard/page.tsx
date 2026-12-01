@@ -15,6 +15,7 @@ import { TaskFormDialog } from '@/features/tasks/components/task-form-dialog';
 import { GoalFormDialog } from '@/features/goals/components/goal-form-dialog';
 import { Plus, CheckCircle2, Clock, Target, Activity, TrendingUp, Calendar, RefreshCw } from 'lucide-react';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
+import { resourceScopes } from '@/lib/resource-keys';
 import { toast } from 'sonner';
 import { toggleHabitEntry } from '@backend/services/habits.service';
 import type { Habit, HabitEntry } from '@backend/types/planner';
@@ -129,7 +130,7 @@ export default function DashboardPage() {
     try {
       const entry = await toggleHabitEntry(habitId, date, completed);
       setTodayEntries((prev) => ({ ...prev, [habitId]: entry }));
-      invalidate(['habits', 'activity']);
+      invalidate([resourceScopes.habits, resourceScopes.activity]);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not update habit');
     }
@@ -226,7 +227,7 @@ export default function DashboardPage() {
                               try {
                                 const { updateTask } = await import('@backend/services/tasks.service');
                                 await updateTask(t.id, { status: t.status === 'completed' ? 'todo' : 'completed' } as any);
-                                invalidate(['tasks', 'activity']);
+                                invalidate([resourceScopes.tasks, resourceScopes.activity]);
                               } catch (err) {
                                 toast.error(err instanceof Error ? err.message : 'Could not update task');
                               }
@@ -236,7 +237,7 @@ export default function DashboardPage() {
                               try {
                                 const { deleteTask } = await import('@backend/services/tasks.service');
                                 await deleteTask(task.id);
-                                invalidate(['tasks', 'activity']);
+                                invalidate([resourceScopes.tasks, resourceScopes.activity]);
                                 toast.success('Task deleted');
                               } catch (err) {
                                 toast.error(err instanceof Error ? err.message : 'Could not delete task');

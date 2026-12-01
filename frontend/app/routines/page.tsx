@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ConfirmDialog } from '@/components/shared/confirm-dialog';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
+import { resourceScopes } from '@/lib/resource-keys';
 import { useRoutines } from '@/hooks/use-routines';
 import { toast } from 'sonner';
 import { createRoutine, updateRoutine, deleteRoutine, reorderRoutineActivities, logRoutineCompletion } from '@backend/services/routines.service';
@@ -39,7 +40,7 @@ export default function RoutinesPage() {
         await createRoutine({ ...values, active: true });
         toast.success('Routine created');
       }
-      invalidate('routines');
+      invalidate(resourceScopes.routines);
       setOpenAdd(false);
       setEditingRoutine(null);
     } catch (err) {
@@ -51,7 +52,7 @@ export default function RoutinesPage() {
     try {
       await deleteRoutine(id);
       toast.success('Routine deleted');
-      invalidate('routines');
+      invalidate(resourceScopes.routines);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not delete routine');
     }
@@ -63,7 +64,7 @@ export default function RoutinesPage() {
     try {
       await logRoutineCompletion(routine.id);
       toast.success(`Routine "${routine.name}" completed`);
-      invalidate(['routines', 'activity']);
+      invalidate([resourceScopes.routines, resourceScopes.activity]);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not log routine completion');
     } finally {
@@ -75,7 +76,7 @@ export default function RoutinesPage() {
     const orderedIds = activities.map((a) => a.id);
     try {
       await reorderRoutineActivities(routineId, orderedIds);
-      invalidate('routines');
+      invalidate(resourceScopes.routines);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not reorder activities');
     }

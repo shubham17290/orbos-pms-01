@@ -10,6 +10,7 @@ import { SidebarContent } from '@/components/layout/sidebar';
 import { BrandMark } from '@/components/layout/brand-mark';
 import { getSupabase } from '@backend/lib/supabase';
 import { clearInflightLoads } from '@/hooks/use-async-resource';
+import { clearInflightPageLoads } from '@/hooks/use-paginated-resource';
 import {
   clearAuthVerification,
   getAuthUser,
@@ -52,6 +53,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         if (event === 'SIGNED_OUT') {
           clearAuthVerification();
           clearInflightLoads();
+          clearInflightPageLoads();
           router.replace('/login');
         }
       });
