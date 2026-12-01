@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { GOAL_CATEGORIES, GOAL_STATUSES, PRIORITIES } from '@backend/constants/planner';
 import { goalFormSchema, type GoalFormValues } from '@/lib/validations/planner';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
+import { resourceScopes } from '@/lib/resource-keys';
 import { createGoal, updateGoal, type GoalInput } from '@backend/services/goals.service';
 import type { Goal, GoalCategory, GoalStatus, Priority } from '@backend/types/planner';
 
@@ -85,7 +86,7 @@ function GoalForm({ goal, onDone }: { goal: Goal | null; onDone: () => void }) {
         await createGoal(toGoalInput(values));
         toast.success('Goal created');
       }
-      invalidate(['goals', 'activity']);
+      invalidate([resourceScopes.goals, resourceScopes.activity]);
       onDone();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not save the goal');

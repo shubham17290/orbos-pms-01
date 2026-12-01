@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { DEFAULT_TASK_CATEGORIES, PRIORITIES, TASK_STATUSES } from '@backend/constants/planner';
 import { taskFormSchema, type TaskFormValues } from '@/lib/validations/planner';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
+import { resourceScopes } from '@/lib/resource-keys';
 import { useGoals } from '@/hooks/use-planner-data';
 import { createTask, updateTask, type TaskInput } from '@backend/services/tasks.service';
 import { SubtaskList } from '@/features/tasks/components/subtask-list';
@@ -97,7 +98,7 @@ function TaskForm({ task, defaultGoalId, onDone }: { task: Task | null; defaultG
         await createTask(toTaskInput(values));
         toast.success('Task created');
       }
-      invalidate(['tasks', 'activity']);
+      invalidate([resourceScopes.tasks, resourceScopes.activity]);
       onDone();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not save the task');

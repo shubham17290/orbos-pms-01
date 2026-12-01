@@ -9,6 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
+import { resourceScopes } from '@/lib/resource-keys';
 import { useTasks } from '@/hooks/use-planner-data';
 import { quickTaskSchema, type QuickTaskValues } from '@/lib/validations/planner';
 import { createTask, deleteTask, updateTask } from '@backend/services/tasks.service';
@@ -39,7 +40,7 @@ export function SubtaskList({ parent }: { parent: Task }) {
         parentTaskId: parent.id,
       });
       form.reset({ title: '' });
-      invalidate(['tasks', 'activity']);
+      invalidate([resourceScopes.tasks, resourceScopes.activity]);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not add the subtask');
     }
@@ -49,7 +50,7 @@ export function SubtaskList({ parent }: { parent: Task }) {
     const nextStatus = subtask.status === 'completed' ? 'todo' : 'completed';
     try {
       await updateTask(subtask.id, { status: nextStatus });
-      invalidate(['tasks', 'activity']);
+      invalidate([resourceScopes.tasks, resourceScopes.activity]);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not update the subtask');
     }
@@ -59,7 +60,7 @@ export function SubtaskList({ parent }: { parent: Task }) {
     try {
       await deleteTask(subtask.id);
       toast.success('Subtask deleted');
-      invalidate(['tasks', 'activity']);
+      invalidate([resourceScopes.tasks, resourceScopes.activity]);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not delete the subtask');
     }
