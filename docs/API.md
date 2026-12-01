@@ -411,19 +411,20 @@ correct.
   and the owner confirmed the live sign-up → data-persists journey works
   in the app. Re-run `verify_setup.sql` after any future schema change;
   the unit suite alone does not prove the live database is correct.
-- **Global data refresh.** Every mutation calls `notifyDataChanged()`,
-  which bumps one global version, so every mounted `useAsyncResource`
-  refetches — a single habit toggle re-fetches every mounted resource
-  (on the Habits page: habits plus the layout's tasks; goals, routines
-  and activity only refetch where their hooks are mounted). Accepted as a
-  trade-off for a personal-scale app (a handful
-  of small lists, one user); revisit with per-resource invalidation if
-  lists grow or refetch traffic becomes noticeable.
+- **Targeted data refresh.** Mutations invalidate only the resource
+  scopes they touch (`goals`, `tasks`, `habits`, `routines`, `activity`),
+  so checking a habit refetches habits/entries and activity without
+  refetching tasks, goals or routines. `notifyDataChanged()` still bumps
+  a global version and is reserved for explicit Retry/Refresh actions and
+  profile changes that affect the whole shell. The key-to-scope mapping
+  lives in `frontend/hooks/use-data-refresh.tsx`
+  (`scopeForResourceKey`); see `docs/PRODUCTION_QUALITY_AUDIT.md`.
 - **Habits wired end to end.** The habits page loads each habit's entries
   (`fetchHabitEntries`) and computes frequency-aware streaks
   (`computeStreak`) when the page loads, so the monthly grid, today's
-  check-in, and the streak badges all reflect real entries; the dashboard's
-  "Today's Habits" card loads today's entry per habit the same way. Habit,
+  check-in, and the streak badges all reflect real entries. Entries are
+  fetched in one batched query for all habits, including the dashboard's
+  "Today's Habits" card (previously 1+N). Habit,
   task, goal, and routine edit dialogs are all wired to their update
   services (previously several Edit buttons opened a blank create dialog or
   did nothing).
