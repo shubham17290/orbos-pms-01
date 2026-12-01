@@ -9,6 +9,7 @@ import type { Goal } from '@backend/types/planner';
 const createGoal = vi.fn();
 const updateGoal = vi.fn();
 const notifyDataChanged = vi.fn();
+const invalidate = vi.fn();
 
 vi.mock('@backend/services/goals.service', () => ({
   createGoal: (...args: unknown[]) => createGoal(...args),
@@ -16,7 +17,8 @@ vi.mock('@backend/services/goals.service', () => ({
 }));
 
 vi.mock('@/hooks/use-data-refresh', () => ({
-  useDataRefresh: () => ({ version: 0, notifyDataChanged }),
+  scopeForResourceKey: () => 'global',
+  useDataRefresh: () => ({ version: 0, scopeVersions: {}, notifyDataChanged, invalidate }),
 }));
 
 vi.mock('sonner', () => ({

@@ -69,7 +69,7 @@ function toTaskInput(values: TaskFormValues): TaskInput {
 }
 
 function TaskForm({ task, defaultGoalId, onDone }: { task: Task | null; defaultGoalId: string | null; onDone: () => void }) {
-  const { notifyDataChanged } = useDataRefresh();
+  const { invalidate } = useDataRefresh();
   const goals = useGoals();
   const [saving, setSaving] = useState(false);
   const form = useForm<TaskFormValues>({
@@ -97,7 +97,7 @@ function TaskForm({ task, defaultGoalId, onDone }: { task: Task | null; defaultG
         await createTask(toTaskInput(values));
         toast.success('Task created');
       }
-      notifyDataChanged();
+      invalidate(['tasks', 'activity']);
       onDone();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not save the task');

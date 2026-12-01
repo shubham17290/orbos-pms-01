@@ -16,7 +16,7 @@ import type { Task } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
 
 export function SubtaskList({ parent }: { parent: Task }) {
-  const { notifyDataChanged } = useDataRefresh();
+  const { invalidate } = useDataRefresh();
   const tasks = useTasks();
   const subtasks = (tasks.data ?? []).filter((t) => t.parentTaskId === parent.id);
   const completedCount = subtasks.filter((s) => s.status === 'completed').length;
@@ -39,7 +39,7 @@ export function SubtaskList({ parent }: { parent: Task }) {
         parentTaskId: parent.id,
       });
       form.reset({ title: '' });
-      notifyDataChanged();
+      invalidate(['tasks', 'activity']);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not add the subtask');
     }
@@ -49,7 +49,7 @@ export function SubtaskList({ parent }: { parent: Task }) {
     const nextStatus = subtask.status === 'completed' ? 'todo' : 'completed';
     try {
       await updateTask(subtask.id, { status: nextStatus });
-      notifyDataChanged();
+      invalidate(['tasks', 'activity']);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not update the subtask');
     }
@@ -59,7 +59,7 @@ export function SubtaskList({ parent }: { parent: Task }) {
     try {
       await deleteTask(subtask.id);
       toast.success('Subtask deleted');
-      notifyDataChanged();
+      invalidate(['tasks', 'activity']);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not delete the subtask');
     }

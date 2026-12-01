@@ -61,7 +61,7 @@ function toGoalInput(values: GoalFormValues): GoalInput {
 }
 
 function GoalForm({ goal, onDone }: { goal: Goal | null; onDone: () => void }) {
-  const { notifyDataChanged } = useDataRefresh();
+  const { invalidate } = useDataRefresh();
   const [saving, setSaving] = useState(false);
   const form = useForm<GoalFormValues>({
     resolver: zodResolver(goalFormSchema),
@@ -85,7 +85,7 @@ function GoalForm({ goal, onDone }: { goal: Goal | null; onDone: () => void }) {
         await createGoal(toGoalInput(values));
         toast.success('Goal created');
       }
-      notifyDataChanged();
+      invalidate(['goals', 'activity']);
       onDone();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not save the goal');
