@@ -31,9 +31,16 @@ Supabase directly — see [docs/API.md](docs/API.md) for the full API reference.
 
 ## Configuration
 
-The app needs a Supabase project. Set these variables in `.env.local`
-(never committed) for local development, or as build-time environment for
-Docker, Vercel, or Netlify:
+The app needs a Supabase project. For local development, copy the template
+into the **`frontend/`** folder (Next.js runs from there and only reads env
+files from its own directory — a root-level `.env.local` is ignored):
+
+```bash
+cp frontend/.env.local.example frontend/.env.local
+```
+
+Set these variables there (never committed), or as build-time environment
+for Docker, Vercel, or Netlify:
 
 ```bash
 NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
