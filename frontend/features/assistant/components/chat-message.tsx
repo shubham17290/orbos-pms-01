@@ -3,6 +3,7 @@
 import { Bot, User } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { MarkdownContent } from '@/components/shared/markdown-content';
 import type { AiMessage } from '@backend/types/planner';
 
 /** One chat turn. Assistant messages carry an explicit AI badge — the spec
@@ -28,7 +29,15 @@ export function ChatMessage({ message }: { message: AiMessage }) {
               isUser ? 'bg-primary text-primary-foreground' : 'border border-border bg-card',
             )}
           >
-            <p className="whitespace-pre-wrap break-words">{message.content}</p>
+            {isUser ? (
+              <p className="whitespace-pre-wrap break-words">{message.content}</p>
+            ) : (
+              // Model replies are Markdown (bold, lists); rendered safely —
+              // no raw HTML (see MarkdownContent).
+              <div className="break-words">
+                <MarkdownContent>{message.content}</MarkdownContent>
+              </div>
+            )}
           </div>
           {!isUser && <Badge variant="outline" className="text-[10px]">AI-generated</Badge>}
         </div>

@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import {
   appendMessage,
   createConversation,
+  renameConversation,
   createPendingActions,
   executeApprovedAction,
   fetchActions,
@@ -111,6 +112,20 @@ export default function AssistantPage() {
         conversationId = conversation.id;
         setActiveId(conversation.id);
         setConversations((prev) => [conversation, ...prev]);
+      } else if (messages.length === 0 && !loadingThread) {
+        // Started via "New conversation" (default title): name it after the
+        // first message, like conversations started by typing. Best-effort —
+        // a failed rename must never block sending.
+        const current = conversations.find((c) => c.id === conversationId);
+        if (current && current.title === 'New conversation') {
+          const title = message.slice(0, 80);
+          try {
+            await renameConversation(conversationId, title);
+            setConversations((prev) => prev.map((c) => (c.id === conversationId ? { ...c, title } : c)));
+          } catch {
+            /* keep the default title */
+          }
+        }
       }
       const userMessage = await appendMessage({ conversationId, role: 'user', content: message });
       setMessages((prev) => [...prev, userMessage]);
