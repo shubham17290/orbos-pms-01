@@ -262,6 +262,32 @@ describe('recalcGoalProgress with the shared rule (M2)', () => {
     await deleteMilestone(added.id);
     expect(storedGoal().progress).toBe(50);
   });
+
+  it('keeps user-managed statuses sticky (D4): on_hold is not flipped by progress', async () => {
+    tables.goals[0].status = 'on_hold';
+    await updateMilestone(MILESTONE_B, { completed: true });
+    // Progress updates to 100%, but the user's parked status must stay.
+    expect(storedGoal().progress).toBe(100);
+    expect(storedGoal().status).toBe('on_hold');
+
+    tables.goals[0].status = 'cancelled';
+    await updateMilestone(MILESTONE_B, { completed: false });
+    expect(storedGoal().progress).toBe(50);
+    expect(storedGoal().status).toBe('cancelled');
+  });
+
+  it('excludes cancelled tasks from linked-task-% (D4)', async () => {
+    // The open task is cancelled: the denominator drops to the single
+    // completed task, so linked-task-% reads 100% instead of 50%.
+    tables.tasks.find((row) => row.id === TASK_TODO)!.status = 'cancelled';
+    tables.goal_milestones = [];
+    // Trigger the recalc through the milestone add/remove path (the same
+    // pattern as the test above): milestone source first, then tasks.
+    const added = await createMilestone({ goalId: GOAL_ID, title: 'Fresh', dueDate: null });
+    expect(storedGoal().progress).toBe(0);
+    await deleteMilestone(added.id);
+    expect(storedGoal().progress).toBe(100);
+  });
 });
 
 describe('createGoal manual progress (M2)', () => {

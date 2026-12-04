@@ -23,11 +23,12 @@ const COLUMN_STYLES: Record<TaskStatus, string> = {
   todo: 'bg-muted-foreground',
   in_progress: 'bg-primary',
   completed: 'bg-success',
+  cancelled: 'bg-destructive',
 };
 
 export function TaskKanban({ tasks, today, goalTitles, onMove, onEdit, onDelete }: TaskKanbanProps) {
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-4">
       {TASK_STATUSES.map((column) => {
         const columnTasks = tasks.filter((t) => t.status === column.value);
         return (

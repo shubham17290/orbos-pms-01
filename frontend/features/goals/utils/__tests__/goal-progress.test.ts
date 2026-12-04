@@ -93,4 +93,16 @@ describe('computeGoalProgress — one shared rule (M2)', () => {
     });
     expect(computeGoalProgress(goal, [taskFixture({ goalId: 'goal-2' })]).source).toBe('manual');
   });
+
+  it('excludes cancelled tasks from linked-task-% (D4 taxonomy)', () => {
+    const cancelledTask = (id: string): Task =>
+      taskFixture({ id, status: 'cancelled' });
+    const goal = goalFixture({ milestones: [] });
+    const result = computeGoalProgress(goal, [
+      taskFixture({ id: 't1', status: 'completed' }),
+      cancelledTask('t2'),
+      cancelledTask('t3'),
+    ]);
+    expect(result).toEqual({ percent: 100, source: 'tasks', completed: 1, total: 1 });
+  });
 });

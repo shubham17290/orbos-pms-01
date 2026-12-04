@@ -194,6 +194,25 @@ beforeEach(() => {
   } as unknown as SupabaseClient);
 });
 
+describe('updateTask status taxonomy (D4)', () => {
+  it('clears completedAt when a completed task is cancelled', async () => {
+    tables.tasks
+      .find((row) => row.id === TASK_ID)!
+      .completed_at = '2026-11-21T00:00:00.000Z';
+    await updateTask(TASK_ID, { status: 'cancelled' });
+    const row = tables.tasks.find((r) => r.id === TASK_ID)!;
+    expect(row.status).toBe('cancelled');
+    expect(row.completed_at).toBeNull();
+  });
+
+  it('accepts the new goal statuses through updateGoal too', async () => {
+    // Imported lazily to keep this file's import list untouched.
+    const { updateGoal } = await import('../goals.service');
+    await updateGoal(GOAL_ID, { status: 'on_hold' });
+    expect(tables.goals.find((r) => r.id === GOAL_ID)!.status).toBe('on_hold');
+  });
+});
+
 describe('fetchTasks', () => {
   it('returns only the current user’s tasks, newest first', async () => {
     const tasks = await fetchTasks();

@@ -66,10 +66,10 @@ export default function PlannerPage() {
   const taskList = (tasks.data ?? []).filter((t) => t.parentTaskId === null);
   const today = todayKey();
 
-  const dayTasks = taskList.filter((t) => t.dueDate === selectedDate && t.status !== 'completed');
+  const dayTasks = taskList.filter((t) => t.dueDate === selectedDate && t.status !== 'completed' && t.status !== 'cancelled');
   const weekStart = startOfWeek(new Date(selectedDate), { weekStartsOn });
   const weekEnd = endOfWeek(new Date(selectedDate), { weekStartsOn });
-  const weekTasks = taskList.filter((t) => t.dueDate !== null && isWithinInterval(new Date(t.dueDate), { start: weekStart, end: weekEnd }) && t.status !== 'completed');
+  const weekTasks = taskList.filter((t) => t.dueDate !== null && isWithinInterval(new Date(t.dueDate), { start: weekStart, end: weekEnd }) && t.status !== 'completed' && t.status !== 'cancelled');
 
   const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const weekDays = Array.from({ length: 7 }, (_, i) => {
