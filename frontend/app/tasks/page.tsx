@@ -76,9 +76,9 @@ function TasksPageContent() {
   const taskList = (tasks.data ?? []).filter((t) => t.parentTaskId === null).filter((t) => {
     // The deep-linked task is always shown, whatever filter is active.
     if (highlightTaskId && t.id === highlightTaskId) return true;
-    if (filterView === 'today' && !(t.dueDate === today && t.status !== 'completed')) return false;
-    if (filterView === 'upcoming' && !(t.dueDate !== null && t.dueDate > today && t.status !== 'completed')) return false;
-    if (filterView === 'overdue' && !(t.dueDate !== null && t.dueDate < today && t.status !== 'completed')) return false;
+    if (filterView === 'today' && !(t.dueDate === today && t.status !== 'completed' && t.status !== 'cancelled')) return false;
+    if (filterView === 'upcoming' && !(t.dueDate !== null && t.dueDate > today && t.status !== 'completed' && t.status !== 'cancelled')) return false;
+    if (filterView === 'overdue' && !(t.dueDate !== null && t.dueDate < today && t.status !== 'completed' && t.status !== 'cancelled')) return false;
     if (filterView === 'completed' && t.status !== 'completed') return false;
     if (searchQuery) {
       const q = searchQuery.toLowerCase();

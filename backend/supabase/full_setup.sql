@@ -545,3 +545,50 @@ CREATE POLICY "own_delete_notes" ON notes FOR DELETE TO authenticated USING (aut
 -- visible to the API right away (otherwise you get PGRST205 until
 -- the cache refreshes on its own).
 NOTIFY pgrst, 'reload schema';
+
+
+-- ============================================================
+-- MIGRATION 7 (20261204120100_align_status_taxonomy.sql)
+-- ============================================================
+
+/*
+# Align goal/task status taxonomy with the spec (D4, partial)
+
+- goals.status gains 'not_started', 'on_hold', 'cancelled' ('active'
+  remains the stored "In Progress" value; 'archived' stays).
+- tasks.status gains 'cancelled'.
+- Pure widening: existing rows stay valid, no backfill. The app excludes
+  cancelled tasks from pending/overdue views and linked-task progress,
+  and treats goal statuses other than active/completed as user-managed.
+*/
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.goals'::regclass AND conname = 'goals_status_check'
+  ) THEN
+    ALTER TABLE public.goals DROP CONSTRAINT goals_status_check;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.goals'::regclass AND conname = 'goals_status_taxonomy_check'
+  ) THEN
+    ALTER TABLE public.goals ADD CONSTRAINT goals_status_taxonomy_check
+      CHECK (status IN ('active', 'not_started', 'on_hold', 'completed', 'cancelled', 'archived'));
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.tasks'::regclass AND conname = 'tasks_status_check'
+  ) THEN
+    ALTER TABLE public.tasks DROP CONSTRAINT tasks_status_check;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'public.tasks'::regclass AND conname = 'tasks_status_taxonomy_check'
+  ) THEN
+    ALTER TABLE public.tasks ADD CONSTRAINT tasks_status_taxonomy_check
+      CHECK (status IN ('todo', 'in_progress', 'completed', 'cancelled'));
+  END IF;
+END $$;

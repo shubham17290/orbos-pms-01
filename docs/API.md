@@ -269,7 +269,7 @@ ids — a successful return means the change was applied.
 | `fetchGoals()` | All goals with their milestones, newest first. |
 | `fetchGoal(id)` | One goal with milestones, or `null`. |
 | `createGoal(input)` | Creates a goal at progress 0 and logs `goal_created`. |
-| `updateGoal(id, patch)` | Partial update, including manual `progress`. Setting progress to 100 completes an active goal; dropping below 100 reopens a completed goal (unless a status is given explicitly). Archived goals are never moved by progress. |
+| `updateGoal(id, patch)` | Partial update, including manual `progress`. Setting progress to 100 completes an active goal; dropping below 100 reopens a completed goal (unless a status is given explicitly). Archived goals are never moved by progress. Statuses `not_started`, `on_hold` and `cancelled` are user-managed and sticky — progress recalcs never rewrite them. |
 | `deleteGoal(id)` | Deletes the goal and its milestones. The goal's tasks are kept and unlinked (`goal_id` set to null). |
 | `createMilestone({ goalId, title, dueDate })` | Adds a milestone (next `position`). Throws `NotFoundError` when the goal is missing, then recalculates goal progress. |
 | `updateMilestone(id, patch)` | Updates title, due date, or completion. A completion change recalculates goal progress. |
@@ -341,6 +341,16 @@ Services also log side effects internally (`goal_created`, `goal_completed`,
 basis: a failed log entry never fails the operation that triggered it.
 
 ## Behaviour notes
+
+### Status taxonomy (migration 7)
+
+Goal statuses: `active` (displayed as "In Progress"), `not_started`,
+`on_hold`, `completed`, `cancelled`, plus the repository's `archived`.
+Task statuses: `todo`, `in_progress`, `completed`, `cancelled`.
+Cancelled tasks are not actionable: they are excluded from pending/overdue
+views (dashboard, tasks page, planner) and from linked-task goal progress
+(numerator and denominator). The progress recalc auto-manages only the
+`active` ↔ `completed` pair; every other goal status is user-managed.
 
 - **Goal progress.** Milestone create/toggle/delete recalculates progress
   from the completion ratio. Status moves only between `active` and

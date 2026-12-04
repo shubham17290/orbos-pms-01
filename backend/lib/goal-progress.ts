@@ -46,12 +46,16 @@ export function computeGoalProgressValue(input: GoalProgressInput): GoalProgress
   }
 
   if (input.linkedTasks.length > 0) {
-    const completed = input.linkedTasks.filter((t) => t.status === 'completed').length;
+    // Cancelled tasks are not part of the work remaining, so they are
+    // excluded from BOTH the numerator and the denominator (a goal whose
+    // tasks were all cancelled must not read 0% forever).
+    const countedTasks = input.linkedTasks.filter((t) => t.status !== 'cancelled');
+    const completed = countedTasks.filter((t) => t.status === 'completed').length;
     return {
-      percent: Math.round((completed / input.linkedTasks.length) * 100),
+      percent: countedTasks.length === 0 ? 0 : Math.round((completed / countedTasks.length) * 100),
       source: 'tasks',
       completed,
-      total: input.linkedTasks.length,
+      total: countedTasks.length,
     };
   }
 

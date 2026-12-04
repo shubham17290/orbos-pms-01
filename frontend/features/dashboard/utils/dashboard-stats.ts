@@ -23,7 +23,8 @@ export interface DashboardStats {
 
 export function buildDashboardStats(goals: Goal[], tasks: Task[], today: string): DashboardStats {
   const topLevel = tasks.filter((t) => t.parentTaskId === null);
-  const pending = topLevel.filter((t) => t.status !== 'completed');
+  // Cancelled tasks are not actionable: they are neither pending nor overdue.
+  const pending = topLevel.filter((t) => t.status !== 'completed' && t.status !== 'cancelled');
   const completed = topLevel.filter((t) => t.status === 'completed');
 
   const now = new Date();

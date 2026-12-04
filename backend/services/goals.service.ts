@@ -72,9 +72,10 @@ async function fetchMilestoneRow(id: string, userId: string): Promise<MilestoneR
  * milestones nor linked tasks keep their manual progress — the manual value
  * lives in its own `manual_progress` column, so a derived recalc can never
  * overwrite it; when the derived source disappears the stored `progress`
- * is restored to it. Archived goals keep their status; active and
- * completed goals move between each other on progress (100% completes,
- * below 100% reopens).
+ * is restored to it. Status handling: active and completed goals move
+ * between each other on progress (100% completes, below 100% reopens);
+ * not_started / on_hold / cancelled / archived are user-managed and stay
+ * sticky (the recalc never rewrites them).
  *
  * Note: task completion does not trigger a recalc (yet) — the UI computes
  * linked-task-% live from the task list, so the displayed percentage is
@@ -104,7 +105,11 @@ async function recalcGoalProgress(goalId: string, userId: string): Promise<void>
     updated_at: new Date().toISOString(),
   };
   let justCompleted = false;
-  if (goal.status !== 'archived') {
+  // Only active<->completed are auto-managed by the derived progress rule.
+  // not_started / on_hold / cancelled / archived are user-managed and stay
+  // sticky: a milestone toggle must not silently flip a goal the user
+  // parked, cancelled or marked not started (D4 taxonomy, migration 7).
+  if (goal.status === 'active' || goal.status === 'completed') {
     const status = progress === 100 ? 'completed' : 'active';
     update.status = status;
     justCompleted = status === 'completed' && goal.status !== 'completed';

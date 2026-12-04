@@ -23,8 +23,10 @@
 --   12. notes (migration 6) has its expected shape: title/body/category/
 --       pinned/archived/tags columns, the tags-count CHECK, and RLS-owned
 --       policy set counted in check 3.
+--   13. status taxonomy (migration 7): goals.status allows
+--       not_started/on_hold/cancelled and tasks.status allows cancelled.
 --
--- If every check says PASS and the TOTAL row says PASS (0 of 12 checks
+-- If every check says PASS and the TOTAL row says PASS (0 of 13 checks
 -- failed), the database is ready: the app can sign users up, store their
 -- data, and keep each user's rows private.
 -- If a check says FAIL, re-run full_setup.sql (it is safe to re-run), then
@@ -248,6 +250,39 @@ checks AS (
     THEN 'all 12 notes columns present, tags-count CHECK present'
       ELSE 'notes table missing or wrong shape (run full_setup.sql)' END,
     12 AS ord
+  UNION ALL
+  SELECT
+    '13. status taxonomy widened (migration 7)',
+    EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE contype = 'c' AND conrelid = 'public.goals'::regclass
+        AND conname = 'goals_status_taxonomy_check'
+        AND pg_get_constraintdef(oid) LIKE '%not_started%'
+        AND pg_get_constraintdef(oid) LIKE '%on_hold%'
+        AND pg_get_constraintdef(oid) LIKE '%cancelled%'
+    )
+    AND EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE contype = 'c' AND conrelid = 'public.tasks'::regclass
+        AND conname = 'tasks_status_taxonomy_check'
+        AND pg_get_constraintdef(oid) LIKE '%cancelled%'
+    ),
+    CASE WHEN EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE contype = 'c' AND conrelid = 'public.goals'::regclass
+        AND conname = 'goals_status_taxonomy_check'
+        AND pg_get_constraintdef(oid) LIKE '%not_started%'
+        AND pg_get_constraintdef(oid) LIKE '%on_hold%'
+        AND pg_get_constraintdef(oid) LIKE '%cancelled%'
+    )
+    AND EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE contype = 'c' AND conrelid = 'public.tasks'::regclass
+        AND conname = 'tasks_status_taxonomy_check'
+        AND pg_get_constraintdef(oid) LIKE '%cancelled%'
+    ) THEN 'goals.status and tasks.status allow the spec statuses'
+      ELSE 'status taxonomy constraints missing (run full_setup.sql)' END,
+    13 AS ord
 )
 SELECT check_name, status, detail FROM (
   SELECT
@@ -260,6 +295,6 @@ SELECT check_name, status, detail FROM (
   SELECT
     'TOTAL',
     CASE WHEN (SELECT count(*) FROM checks WHERE NOT passed) = 0 THEN 'PASS' ELSE 'FAIL' END,
-    (SELECT count(*)::text FROM checks WHERE NOT passed) || ' of 12 checks failed',
+    (SELECT count(*)::text FROM checks WHERE NOT passed) || ' of 13 checks failed',
     99
 ) ORDER BY ord;

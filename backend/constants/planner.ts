@@ -18,11 +18,17 @@ export const TASK_STATUSES = [
   { value: 'todo', label: 'To Do' },
   { value: 'in_progress', label: 'In Progress' },
   { value: 'completed', label: 'Completed' },
+  { value: 'cancelled', label: 'Cancelled' },
 ] as const;
 
 export const GOAL_STATUSES = [
-  { value: 'active', label: 'Active' },
+  // 'active' is the spec's "In Progress" (kept as the stored value for
+  // backward compatibility; the label follows the spec).
+  { value: 'active', label: 'In Progress' },
+  { value: 'not_started', label: 'Not started' },
+  { value: 'on_hold', label: 'On hold' },
   { value: 'completed', label: 'Completed' },
+  { value: 'cancelled', label: 'Cancelled' },
   { value: 'archived', label: 'Archived' },
 ] as const;
 
