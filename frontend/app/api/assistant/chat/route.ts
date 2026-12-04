@@ -73,7 +73,7 @@ export async function POST(request: Request) {
         error: {
           code: 'configuration_error',
           message:
-            'The AI assistant is not configured yet. Set AI_PROVIDER, AI_API_KEY and AI_MODEL as server-side environment variables to enable it.',
+            'The AI assistant is not configured yet. Set AI_PROVIDER (gemini, openai or anthropic), AI_API_KEY and AI_MODEL as server-side environment variables to enable it.',
         },
       },
       { status: 503 },
