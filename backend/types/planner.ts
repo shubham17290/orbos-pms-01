@@ -121,6 +121,24 @@ export interface Note {
 }
 
 /* ------------------------------------------------------------------ */
+/* Calendar events                                                    */
+/* ------------------------------------------------------------------ */
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  /** UTC ISO timestamp of the event start. All-day events store their
+   * day bounds here (00:00 / 23:59:59) and set `allDay`. */
+  startTime: string;
+  endTime: string;
+  allDay: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/* ------------------------------------------------------------------ */
 /* Activity log                                                       */
 /* ------------------------------------------------------------------ */
 

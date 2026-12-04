@@ -6,17 +6,17 @@
 -- it changes nothing.
 --
 -- WHAT IT CHECKS (one row per check, plus a TOTAL row at the end):
---   1. All 10 app tables exist.
---   2. Row level security is enabled on all 10.
---   3. Exactly 40 owner policies exist (4 per table: SELECT/INSERT/UPDATE/
+--   1. All 11 app tables exist.
+--   2. Row level security is enabled on all 11.
+--   3. Exactly 44 owner policies exist (4 per table: SELECT/INSERT/UPDATE/
 --      DELETE, all named own_*), and no wide-open anon_* policy remains.
 --   4. The anon role has no privileges on any app table.
---   5. The authenticated role has full CRUD on all 10 tables.
---   6. user_id is NOT NULL on the 9 domain tables (profiles uses id = auth
+--   5. The authenticated role has full CRUD on all 11 tables.
+--   6. user_id is NOT NULL on the 10 domain tables (profiles uses id = auth
 --      user id instead).
 --   7. habit_entries has its (habit_id, date) uniqueness guard.
---   8. Every app table references auth.users (10 foreign keys: one per table).
---   9. At least 20 indexes exist across the app tables.
+--   8. Every app table references auth.users (11 foreign keys: one per table).
+--   9. At least 24 indexes exist across the app tables.
 --   10. goals.manual_progress exists (migration 5): integer, NOT NULL,
 --       DEFAULT 0, CHECK 0-100.
 --   11. profiles.avatar_url is gone (migration 4 dropped it).
@@ -25,61 +25,66 @@
 --       policy set counted in check 3.
 --   13. status taxonomy (migration 7): goals.status allows
 --       not_started/on_hold/cancelled and tasks.status allows cancelled.
+--   14. calendar_events (migration 8) has its expected shape: title/
+--       description/category/start_time/end_time/all_day columns and the
+--       end>=start CHECK.
+--   13. status taxonomy (migration 7): goals.status allows
+--       not_started/on_hold/cancelled and tasks.status allows cancelled.
 --
--- If every check says PASS and the TOTAL row says PASS (0 of 13 checks
+-- If every check says PASS and the TOTAL row says PASS (0 of 14 checks
 -- failed), the database is ready: the app can sign users up, store their
 -- data, and keep each user's rows private.
 -- If a check says FAIL, re-run full_setup.sql (it is safe to re-run), then
 -- run this file again. Do not hand-edit tables to make a check pass — fix
 -- the setup script instead, so the fix survives the next fresh project.
 
-WITH tables_10 AS (
+WITH tables_11 AS (
   SELECT unnest(ARRAY[
     'goals', 'goal_milestones', 'tasks', 'profiles', 'habits',
     'habit_entries', 'routines', 'routine_activities', 'activity_logs',
-    'notes'
+    'notes', 'calendar_events'
   ]) AS table_name
 ),
 checks AS (
   SELECT
-    '1. all 10 tables exist' AS check_name,
+    '1. all 11 tables exist' AS check_name,
     (SELECT count(*) FROM information_schema.tables t
-      JOIN tables_10 ON tables_10.table_name = t.table_name
-      WHERE t.table_schema = 'public') = 10 AS passed,
+      JOIN tables_11 ON tables_11.table_name = t.table_name
+      WHERE t.table_schema = 'public') = 11 AS passed,
     (SELECT count(*)::text FROM information_schema.tables t
-      JOIN tables_10 ON tables_10.table_name = t.table_name
-      WHERE t.table_schema = 'public') || ' of 10 tables found' AS detail,
+      JOIN tables_11 ON tables_11.table_name = t.table_name
+      WHERE t.table_schema = 'public') || ' of 11 tables found' AS detail,
     1 AS ord
   UNION ALL
   SELECT
-    '2. RLS enabled on all 10 tables',
+    '2. RLS enabled on all 11 tables',
     (SELECT count(*) FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
-      JOIN tables_10 ON tables_10.table_name = c.relname
-      WHERE n.nspname = 'public' AND c.relrowsecurity) = 10,
+      JOIN tables_11 ON tables_11.table_name = c.relname
+      WHERE n.nspname = 'public' AND c.relrowsecurity) = 11,
     (SELECT count(*)::text FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
-      JOIN tables_10 ON tables_10.table_name = c.relname
-      WHERE n.nspname = 'public' AND c.relrowsecurity) || ' of 10 tables have RLS on',
+      JOIN tables_11 ON tables_11.table_name = c.relname
+      WHERE n.nspname = 'public' AND c.relrowsecurity) || ' of 11 tables have RLS on',
     2 AS ord
   UNION ALL
   SELECT
-    '3. 40 owner policies (4 per table), no anon policies left',
+    '3. 44 owner policies (4 per table), no anon policies left',
     (SELECT count(*) FROM pg_policies
       WHERE schemaname = 'public'
-        AND tablename IN (SELECT table_name FROM tables_10)
-        AND policyname LIKE 'own\_%') = 40
+        AND tablename IN (SELECT table_name FROM tables_11)
+        AND policyname LIKE 'own\_%') = 44
       AND (SELECT count(*) FROM pg_policies
       WHERE schemaname = 'public'
-        AND tablename IN (SELECT table_name FROM tables_10)
+        AND tablename IN (SELECT table_name FROM tables_11)
         AND policyname LIKE 'anon\_%') = 0,
     (SELECT count(*)::text FROM pg_policies
       WHERE schemaname = 'public'
-        AND tablename IN (SELECT table_name FROM tables_10)
+        AND tablename IN (SELECT table_name FROM tables_11)
         AND policyname LIKE 'own\_%') || ' own_* policies, ' ||
     (SELECT count(*)::text FROM pg_policies
       WHERE schemaname = 'public'
-        AND tablename IN (SELECT table_name FROM tables_10)
+        AND tablename IN (SELECT table_name FROM tables_11)
         AND policyname LIKE 'anon\_%') || ' anon_* policies',
     3 AS ord
   UNION ALL
@@ -87,46 +92,46 @@ checks AS (
     '4. anon role has no privileges on app tables',
     (SELECT count(*) FROM information_schema.table_privileges
       WHERE table_schema = 'public'
-        AND table_name IN (SELECT table_name FROM tables_10)
+        AND table_name IN (SELECT table_name FROM tables_11)
         AND grantee = 'anon') = 0,
     (SELECT count(*)::text FROM information_schema.table_privileges
       WHERE table_schema = 'public'
-        AND table_name IN (SELECT table_name FROM tables_10)
+        AND table_name IN (SELECT table_name FROM tables_11)
         AND grantee = 'anon') || ' anon grants found',
     4 AS ord
   UNION ALL
   SELECT
-    '5. authenticated role has full CRUD on all 10 tables',
+    '5. authenticated role has full CRUD on all 11 tables',
     (SELECT count(*) FROM information_schema.table_privileges
       WHERE table_schema = 'public'
-        AND table_name IN (SELECT table_name FROM tables_10)
+        AND table_name IN (SELECT table_name FROM tables_11)
         AND grantee = 'authenticated'
-        AND privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE')) = 40,
+        AND privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE')) = 44,
     (SELECT count(*)::text FROM information_schema.table_privileges
       WHERE table_schema = 'public'
-        AND table_name IN (SELECT table_name FROM tables_10)
+        AND table_name IN (SELECT table_name FROM tables_11)
         AND grantee = 'authenticated'
-        AND privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE')) || ' of 40 expected grants',
+        AND privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE')) || ' of 44 expected grants',
     5 AS ord
   UNION ALL
   SELECT
-    '6. user_id is NOT NULL on the 9 domain tables',
+    '6. user_id is NOT NULL on the 10 domain tables',
     (SELECT count(*) FROM information_schema.columns
       WHERE table_schema = 'public'
         AND table_name IN (
           'goals', 'goal_milestones', 'tasks', 'habits',
           'habit_entries', 'routines', 'routine_activities', 'activity_logs',
-          'notes')
+          'notes', 'calendar_events')
         AND column_name = 'user_id'
-        AND is_nullable = 'NO') = 9,
+        AND is_nullable = 'NO') = 10,
     (SELECT count(*)::text FROM information_schema.columns
       WHERE table_schema = 'public'
         AND table_name IN (
           'goals', 'goal_milestones', 'tasks', 'habits',
           'habit_entries', 'routines', 'routine_activities', 'activity_logs',
-          'notes')
+          'notes', 'calendar_events')
         AND column_name = 'user_id'
-        AND is_nullable = 'NO') || ' of 9 user_id columns are NOT NULL',
+        AND is_nullable = 'NO') || ' of 10 user_id columns are NOT NULL',
     6 AS ord
   UNION ALL
   SELECT
@@ -159,7 +164,7 @@ checks AS (
           SELECT c.oid FROM pg_class c
           JOIN pg_namespace n ON n.oid = c.relnamespace
           WHERE n.nspname = 'public'
-            AND c.relname IN (SELECT table_name FROM tables_10))) = 10,
+            AND c.relname IN (SELECT table_name FROM tables_11))) = 11,
     (SELECT count(*)::text FROM pg_constraint
       WHERE contype = 'f'
         AND confrelid = 'auth.users'::regclass
@@ -167,17 +172,17 @@ checks AS (
           SELECT c.oid FROM pg_class c
           JOIN pg_namespace n ON n.oid = c.relnamespace
           WHERE n.nspname = 'public'
-            AND c.relname IN (SELECT table_name FROM tables_10))) || ' of 10 foreign keys to auth.users',
+            AND c.relname IN (SELECT table_name FROM tables_11))) || ' of 11 foreign keys to auth.users',
     8 AS ord
   UNION ALL
   SELECT
     '9. indexes exist across the app tables',
     (SELECT count(*) FROM pg_indexes
       WHERE schemaname = 'public'
-        AND tablename IN (SELECT table_name FROM tables_10)) >= 20,
+        AND tablename IN (SELECT table_name FROM tables_11)) >= 24,
     (SELECT count(*)::text FROM pg_indexes
       WHERE schemaname = 'public'
-        AND tablename IN (SELECT table_name FROM tables_10)) || ' indexes found',
+        AND tablename IN (SELECT table_name FROM tables_11)) || ' indexes found',
     9 AS ord
   UNION ALL
   SELECT
@@ -283,6 +288,30 @@ checks AS (
     ) THEN 'goals.status and tasks.status allow the spec statuses'
       ELSE 'status taxonomy constraints missing (run full_setup.sql)' END,
     13 AS ord
+  UNION ALL
+  SELECT
+    '14. calendar_events has its expected shape (migration 8)',
+    (SELECT count(*) FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'calendar_events'
+        AND column_name IN (
+          'id', 'user_id', 'title', 'description', 'category',
+          'start_time', 'end_time', 'all_day', 'created_at', 'updated_at')) = 10
+    AND EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE contype = 'c' AND conrelid = 'public.calendar_events'::regclass
+        AND conname = 'calendar_events_time_order_check'),
+    CASE WHEN (SELECT count(*) FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'calendar_events'
+        AND column_name IN (
+          'id', 'user_id', 'title', 'description', 'category',
+          'start_time', 'end_time', 'all_day', 'created_at', 'updated_at')) = 10
+    AND EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE contype = 'c' AND conrelid = 'public.calendar_events'::regclass
+        AND conname = 'calendar_events_time_order_check')
+    THEN 'all 10 calendar_events columns present, end>=start CHECK present'
+      ELSE 'calendar_events table missing or wrong shape (run full_setup.sql)' END,
+    14 AS ord
 )
 SELECT check_name, status, detail FROM (
   SELECT
@@ -295,6 +324,6 @@ SELECT check_name, status, detail FROM (
   SELECT
     'TOTAL',
     CASE WHEN (SELECT count(*) FROM checks WHERE NOT passed) = 0 THEN 'PASS' ELSE 'FAIL' END,
-    (SELECT count(*)::text FROM checks WHERE NOT passed) || ' of 13 checks failed',
+    (SELECT count(*)::text FROM checks WHERE NOT passed) || ' of 14 checks failed',
     99
 ) ORDER BY ord;

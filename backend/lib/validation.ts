@@ -320,6 +320,35 @@ export const notePatchSchema = z.object({
 });
 
 /* ------------------------------------------------------------------ */
+/* Calendar events                                                    */
+/* ------------------------------------------------------------------ */
+
+/** Any parseable date-time string; the UI sends UTC ISO via toISOString().
+ * Range ordering (end >= start) is checked in the service where a
+ * field-specific ValidationError can be raised. */
+export const dateTimeSchema = z
+  .string()
+  .refine((value) => !Number.isNaN(Date.parse(value)), 'Use a valid date and time');
+
+export const eventInputSchema = z.object({
+  title: titleSchema,
+  description: descriptionSchema,
+  category: categorySchema,
+  startTime: dateTimeSchema,
+  endTime: dateTimeSchema,
+  allDay: z.boolean().default(false),
+});
+
+export const eventPatchSchema = z.object({
+  title: titleSchema.optional(),
+  description: descriptionSchema.optional(),
+  category: categorySchema.optional(),
+  startTime: dateTimeSchema.optional(),
+  endTime: dateTimeSchema.optional(),
+  allDay: z.boolean().optional(),
+});
+
+/* ------------------------------------------------------------------ */
 /* Activity log                                                       */
 /* ------------------------------------------------------------------ */
 

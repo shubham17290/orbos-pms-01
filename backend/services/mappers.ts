@@ -1,5 +1,6 @@
 import type {
   ActivityLog,
+  CalendarEvent,
   Goal,
   Note,
   GoalCategory,
@@ -280,6 +281,33 @@ export function mapNote(row: NoteRow): Note {
     tags: row.tags ?? [],
     goalId: row.goal_id,
     taskId: row.task_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export interface CalendarEventRow {
+  id: string;
+  user_id: string;
+  title: string;
+  description: string;
+  category: string;
+  start_time: string;
+  end_time: string;
+  all_day: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export function mapCalendarEvent(row: CalendarEventRow): CalendarEvent {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    category: row.category,
+    startTime: row.start_time,
+    endTime: row.end_time,
+    allDay: row.all_day,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
