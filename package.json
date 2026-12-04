@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:db": "bash scripts/run-db-integration-test.sh",
     "check:auth-email": "node scripts/check-auth-email.mjs",
-    "configure:auth-email": "node scripts/configure-auth-email.mjs"
+    "configure:auth-email": "node scripts/configure-auth-email.mjs",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",
@@ -77,6 +78,7 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@playwright/test": "^1.49.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^14.3.1",
     "@testing-library/user-event": "^14.6.13",
