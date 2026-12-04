@@ -40,3 +40,4 @@ next-env.d.ts
 # agent skills cache
 /.agents/
 .env*
+!.env.local.example
