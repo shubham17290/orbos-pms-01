@@ -92,7 +92,7 @@ export interface HabitConsistency {
   habitName: string;
   /** Definition: completed check-ins ÷ applicable days in the window.
    * A day is applicable when the habit was active (startDate <= day) and
-   * the frequency applies (daily: every day; weekly: only targetDays).
+   * the frequency applies (daily: every day; weekly/custom: only targetDays).
    * Days after today are never counted. 0 when no applicable days. */
   percent: number;
   completed: number;
@@ -120,7 +120,7 @@ export function habitConsistency(
       if (key > today) break;
       if (new Date(habit.startDate) > new Date(`${key}T00:00:00`)) continue;
       if (!habit.active) continue;
-      if (habit.frequency === 'weekly' && !habit.targetDays.includes(day.getDay())) continue;
+      if ((habit.frequency === 'weekly' || habit.frequency === 'custom') && !habit.targetDays.includes(day.getDay())) continue;
       applicable += 1;
       if (completedSet.has(key)) completed += 1;
     }

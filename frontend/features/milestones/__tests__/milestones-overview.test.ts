@@ -18,6 +18,7 @@ function goalFixture(overrides: Partial<Goal> = {}): Goal {
     startDate: null,
     targetDate: null,
     progress: 0,
+    manualProgress: 0,
     milestones: [],
     createdAt: '2026-12-01T00:00:00.000Z',
     updatedAt: '2026-12-01T00:00:00.000Z',

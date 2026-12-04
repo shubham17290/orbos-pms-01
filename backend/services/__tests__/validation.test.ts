@@ -101,6 +101,20 @@ describe('habitInputSchema', () => {
     expect(habitInputSchema.safeParse({ ...base, targetDays: [-1] }).success).toBe(false);
     expect(habitInputSchema.safeParse({ ...base, targetDays: [0, 3] }).success).toBe(true);
   });
+
+  // Custom frequency (Phase 04 remainder): same >= 1 target day rule as weekly.
+  it('accepts a custom habit with target days and rejects one without', () => {
+    const base = {
+      name: 'Read',
+      description: '',
+      category: 'Personal',
+      frequency: 'custom',
+      startDate: '2026-11-01',
+      reminderPreference: false,
+    };
+    expect(habitInputSchema.safeParse({ ...base, targetDays: [1, 5] }).success).toBe(true);
+    expect(habitInputSchema.safeParse({ ...base, targetDays: [] }).success).toBe(false);
+  });
 });
 
 describe('emailSchema', () => {

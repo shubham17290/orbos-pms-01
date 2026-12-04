@@ -38,6 +38,7 @@ function goalsFixture(): Goal[] {
       startDate: null,
       targetDate: null,
       progress: 33,
+      manualProgress: 0,
       milestones: [
         { id: 'm1', goalId: 'goal-1', title: 'Finish ER diagrams', completed: false, dueDate: '2026-12-01', position: 0 },
         { id: 'm2', goalId: 'goal-1', title: 'Read normalization chapter', completed: false, dueDate: '2026-12-20', position: 1 },

@@ -199,3 +199,33 @@ describe('dailyCompletionSeries / activitySummary', () => {
     expect(summary).toEqual([{ type: 'task_completed', count: 2 }]);
   });
 });
+
+describe('habitConsistency — custom frequency (Phase 04 remainder)', () => {
+  function customHabit(): Habit {
+    return {
+      id: 'h2',
+      name: 'Gym',
+      description: '',
+      category: 'Health',
+      frequency: 'custom',
+      targetDays: [1, 3, 5],
+      startDate: '2026-11-01',
+      reminderPreference: false,
+      active: true,
+      createdAt: '2026-11-01T00:00:00.000Z',
+      updatedAt: '2026-11-01T00:00:00.000Z',
+    };
+  }
+
+  function done(dates: string[]): HabitEntry[] {
+    return dates.map((date) => ({ id: `e2-${date}`, habitId: 'h2', date, completed: true, createdAt: '2026-12-01T00:00:00.000Z' }));
+  }
+
+  it('counts only the custom days as applicable', () => {
+    // Window Nov 28 – Dec 4, 2026: Mon/Wed/Fri = Nov 30, Dec 2, Dec 4 → 3.
+    const result = habitConsistency([customHabit()], { h2: done(['2026-11-30', '2026-12-02']) }, '2026-12-04', 7);
+    expect(result[0].applicable).toBe(3);
+    expect(result[0].completed).toBe(2);
+    expect(result[0].percent).toBe(67);
+  });
+});

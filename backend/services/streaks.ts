@@ -27,8 +27,10 @@ function addDays(date: Date, days: number): Date {
  * Frequency-aware streaks, computed from the habit's expected days.
  *
  * - Daily habits expect every day from `startDate` through today.
- * - Weekly habits expect only their `targetDays` (weekday indices, 0 = Sunday).
- *   A weekly habit with no target days falls back to every day.
+ * - Weekly AND custom habits expect only their `targetDays` (weekday
+ *   indices, 0 = Sunday) — custom frequency is the same mechanism, so
+ *   streaks handle it correctly by construction.
+ *   A habit with no target days falls back to every day.
  * - Entries before `startDate` or after today never count.
  * - `current` tolerates today being uncompleted so far: the streak counts back
  *   from the most recent expected day that is done (or from yesterday's
@@ -43,7 +45,7 @@ export function calculateStreak(
   const end = parseDateKey(today);
   const completed = new Set(entries.filter((e) => e.completed).map((e) => e.date));
   const targetDays =
-    habit.frequency === 'weekly' && habit.targetDays.length > 0
+    (habit.frequency === 'weekly' || habit.frequency === 'custom') && habit.targetDays.length > 0
       ? new Set(habit.targetDays)
       : null;
 

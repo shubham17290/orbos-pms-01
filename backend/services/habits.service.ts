@@ -8,7 +8,7 @@ import {
   parseInput,
   uuidSchema,
 } from '../lib/validation';
-import type { Habit, HabitEntry } from '../types/planner';
+import type { Habit, HabitEntry, HabitFrequency } from '../types/planner';
 import { logActivityBestEffort } from './activity.service';
 import { mapHabit, mapHabitEntry, type HabitEntryRow, type HabitRow } from './mappers';
 import { toApiError, unwrap } from './result';
@@ -18,7 +18,7 @@ export interface HabitInput {
   name: string;
   description: string;
   category: string;
-  frequency: 'daily' | 'weekly';
+  frequency: HabitFrequency;
   targetDays: number[];
   startDate: string;
   reminderPreference: boolean;
@@ -97,13 +97,14 @@ export async function updateHabit(
   const current = await requireHabitRow(habitId, userId);
   // M4: the patch schema can only check the fields the patch itself sets, so
   // check the effective state here — clearing targetDays on an already
-  // weekly habit (or switching it to weekly with no days) must be rejected.
+  // weekly/custom habit (or switching it to weekly/custom with no days)
+  // must be rejected: such a habit could never be checked off.
   const effectiveFrequency = values.frequency ?? current.frequency;
   const effectiveDays =
     values.targetDays !== undefined ? uniqueSortedDays(values.targetDays) : current.target_days;
-  if (effectiveFrequency === 'weekly' && effectiveDays.length === 0) {
-    throw new ValidationError('Choose at least one target day for a weekly habit.', [
-      'targetDays: Choose at least one target day for a weekly habit',
+  if ((effectiveFrequency === 'weekly' || effectiveFrequency === 'custom') && effectiveDays.length === 0) {
+    throw new ValidationError('Choose at least one target day for a weekly or custom habit.', [
+      'targetDays: Choose at least one target day for a weekly or custom habit',
     ]);
   }
   const update: Record<string, unknown> = { updated_at: new Date().toISOString() };

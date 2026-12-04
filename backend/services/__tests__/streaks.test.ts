@@ -117,3 +117,33 @@ describe('calculateStreak edge cases', () => {
     ).toEqual({ current: 0, longest: 0 });
   });
 });
+
+describe('custom frequency (Phase 04 remainder)', () => {
+  // Dec 2026: the 2nd is a Wednesday. Mon/Wed/Fri habit → expected days
+  // from Dec 2: 2 (Wed), 4 (Fri), 7 (Mon), 9 (Wed), 11 (Fri)…
+  const custom = habit({ frequency: 'custom', targetDays: [1, 3, 5] });
+
+  it('counts only the chosen weekdays for a custom habit', () => {
+    const done = [
+      ...entries(['2026-12-02', '2026-12-04', '2026-12-07']),
+      // An off-target completion must not extend anything.
+      ...entries(['2026-12-03']),
+    ];
+    const result = calculateStreak(custom, done, '2026-12-08');
+    expect(result).toEqual({ current: 3, longest: 3 });
+  });
+
+  it('tolerates today being an uncompleted custom day', () => {
+    // Dec 9 (Wed) is expected but not yet done — current stays 3 via Dec 7.
+    const result = calculateStreak(custom, entries(['2026-12-02', '2026-12-04', '2026-12-07']), '2026-12-09');
+    expect(result.current).toBe(3);
+    expect(result.longest).toBe(3);
+  });
+
+  it('breaks the current streak when a custom day was skipped', () => {
+    // Dec 7 skipped between Dec 4 and Dec 9.
+    const result = calculateStreak(custom, entries(['2026-12-02', '2026-12-04', '2026-12-09']), '2026-12-09');
+    expect(result.current).toBe(1);
+    expect(result.longest).toBe(2);
+  });
+});
