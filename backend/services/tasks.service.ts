@@ -1,4 +1,5 @@
 import { requireUserId } from '../lib/current-user';
+import { advanceDate, shouldSpawnNext } from '../lib/recurrence';
 import { NotFoundError, ValidationError } from '../lib/errors';
 import { getSupabase } from '../lib/supabase';
 import {
@@ -7,7 +8,7 @@ import {
   taskPatchSchema,
   uuidSchema,
 } from '../lib/validation';
-import type { Priority, Task, TaskStatus } from '../types/planner';
+import type { Priority, RecurrenceRule, Task, TaskStatus } from '../types/planner';
 import { logActivityBestEffort } from './activity.service';
 import { mapTask, type TaskRow } from './mappers';
 import { toApiError, unwrap } from './result';
@@ -22,6 +23,7 @@ export interface TaskInput {
   dueTime: string | null;
   goalId: string | null;
   parentTaskId?: string | null;
+  recurrence?: RecurrenceRule | null;
 }
 
 export type TaskPatch = Partial<TaskInput>;
@@ -112,6 +114,7 @@ export async function createTask(input: TaskInput): Promise<Task> {
         due_time: values.dueTime,
         goal_id: values.goalId,
         parent_task_id: values.parentTaskId ?? null,
+        recurrence: values.recurrence ?? null,
         completed_at: values.status === 'completed' ? now : null,
       })
       .select('*')
@@ -158,6 +161,7 @@ export async function updateTask(id: string, patch: TaskPatch): Promise<void> {
   if (values.dueTime !== undefined) update.due_time = values.dueTime;
   if (values.goalId !== undefined) update.goal_id = values.goalId;
   if (values.parentTaskId !== undefined) update.parent_task_id = values.parentTaskId;
+  if (values.recurrence !== undefined) update.recurrence = values.recurrence;
   let completedNow = false;
   if (values.status !== undefined && values.status !== current.status) {
     update.status = values.status;
@@ -180,6 +184,36 @@ export async function updateTask(id: string, patch: TaskPatch): Promise<void> {
       title: `Completed task "${current.title}"`,
       description: current.description || null,
     });
+    // Recurring task: spawn the next occurrence (spec Module 5). The
+    // spawned task keeps the same fields and recurrence rule; its due
+    // date advances by the rule (from the old due date, or today when
+    // the task had none). Best-effort: a failed spawn must not fail the
+    // completion itself.
+    const effectiveRecurrence = values.recurrence !== undefined ? values.recurrence : current.recurrence;
+    if (shouldSpawnNext(effectiveRecurrence)) {
+      const baseDate = current.due_date ?? new Date().toISOString().slice(0, 10);
+      const nextDue = advanceDate(baseDate, effectiveRecurrence);
+      try {
+        await getSupabase()
+          .from('tasks')
+          .insert({
+            user_id: userId,
+            title: current.title,
+            description: current.description,
+            status: 'todo',
+            priority: current.priority,
+            category: current.category,
+            due_date: nextDue,
+            due_time: current.due_time,
+            goal_id: current.goal_id,
+            parent_task_id: current.parent_task_id,
+            recurrence: effectiveRecurrence,
+            completed_at: null,
+          });
+      } catch (spawnError) {
+        console.error('Failed to spawn the next recurring occurrence', spawnError);
+      }
+    }
   }
 }
 

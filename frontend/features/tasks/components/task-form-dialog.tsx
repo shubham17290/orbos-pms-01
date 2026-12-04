@@ -52,6 +52,7 @@ function toFormValues(task: Task | null, defaultGoalId: string | null): TaskForm
     dueDate: task?.dueDate ?? '',
     dueTime: task?.dueTime ?? '',
     goalId: task?.goalId ?? defaultGoalId ?? '',
+    recurrence: task?.recurrence ?? '',
   };
 }
 
@@ -65,6 +66,7 @@ function toTaskInput(values: TaskFormValues): TaskInput {
     dueDate: values.dueDate || null,
     dueTime: values.dueTime || null,
     goalId: values.goalId || null,
+    recurrence: values.recurrence === '' ? null : values.recurrence,
   };
 }
 
@@ -239,6 +241,31 @@ function TaskForm({ task, defaultGoalId, onDone }: { task: Task | null; defaultG
                       ))}
                     </SelectContent>
                   </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="recurrence"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Repeat</FormLabel>
+                  <Select value={field.value || 'none'} onValueChange={(v) => field.onChange(v === 'none' ? '' : v)}>
+                    <FormControl>
+                      <SelectTrigger>
+                        <SelectValue placeholder="One-off task" />
+                      </SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      <SelectItem value="none">One-off</SelectItem>
+                      <SelectItem value="daily">Daily</SelectItem>
+                      <SelectItem value="weekly">Weekly</SelectItem>
+                      <SelectItem value="monthly">Monthly</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {/* Module 5: completing a recurring task spawns the next
+                      occurrence automatically (due date advances). */}
                   <FormMessage />
                 </FormItem>
               )}
