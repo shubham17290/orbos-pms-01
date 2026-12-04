@@ -17,6 +17,7 @@ const mockExecuteApprovedAction = vi.fn();
 const mockRejectAction = vi.fn();
 const mockGetSession = vi.fn();
 const mockChatFetch = vi.fn();
+const mockRenameConversation = vi.fn();
 
 vi.mock('@/hooks/use-data-refresh', () => ({
   useDataRefresh: () => ({ version: 0, notifyDataChanged: mockNotify }),
@@ -30,7 +31,7 @@ vi.mock('@backend/services/assistant.service', () => ({
   createPendingActions: (...args: unknown[]) => mockCreatePendingActions(...args),
   executeApprovedAction: (...args: unknown[]) => mockExecuteApprovedAction(...args),
   rejectAction: (...args: unknown[]) => mockRejectAction(...args),
-  renameConversation: vi.fn(),
+  renameConversation: (...args: unknown[]) => mockRenameConversation(...args),
   deleteConversation: vi.fn(),
 }));
 vi.mock('@backend/lib/supabase', () => ({
@@ -147,6 +148,36 @@ describe('AssistantPage', () => {
     );
     expect(await screen.findByText('Proposed changes — awaiting your decision')).toBeInTheDocument();
     expect(screen.getByText(/"title": "Study DBMS chapter 1"/)).toBeInTheDocument();
+  });
+
+  it('names a "New conversation" after its first message; never renames a titled one', async () => {
+    const user = userEvent.setup();
+    mockFetchConversations.mockResolvedValue([{ ...conversationFixture(), title: 'New conversation' }]);
+    mockRenameConversation.mockResolvedValue(undefined);
+    mockChatFetch.mockResolvedValue(
+      new Response(JSON.stringify({ reply: 'Hello!', proposals: [], toolContext: {} }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', mockChatFetch);
+
+    render(<AssistantPage />);
+    const composer = await screen.findByRole('textbox', { name: 'Message the assistant' });
+    await waitFor(() => expect(mockFetchMessages).toHaveBeenCalled());
+    await user.type(composer, 'Plan my exams');
+    await user.click(screen.getByRole('button', { name: 'Send message' }));
+
+    await waitFor(() => expect(mockRenameConversation).toHaveBeenCalledWith(CONVERSATION_ID, 'Plan my exams'));
+    expect(await screen.findAllByText('Plan my exams')).not.toHaveLength(0);
+  });
+
+  it('renders assistant Markdown (bold, lists) instead of raw asterisks', async () => {
+    mockFetchMessages.mockResolvedValue([
+      messageFixture({ role: 'assistant', content: 'Your records:\n\n- **Active Goals:** None recorded.' }),
+    ]);
+    render(<AssistantPage />);
+    const bold = await screen.findByText('Active Goals:');
+    expect(bold.tagName).toBe('STRONG');
+    expect(document.body.textContent).not.toContain('**Active Goals:**');
+    expect(mockRenameConversation).not.toHaveBeenCalled();
   });
 
   it('surfaces an honest configuration banner when the provider is unset (no fake replies)', async () => {
