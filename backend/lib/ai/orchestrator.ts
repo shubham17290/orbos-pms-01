@@ -31,10 +31,8 @@ export function extractProposals(reply: string): Array<{ tool: AiToolName; argum
     candidates.push(match[1]);
     match = fencePattern.exec(reply);
   }
-  const actionObject = reply.match(/\{[\s\S]*"actions"[\s\S]*\}/);
-  if (actionObject) candidates.push(actionObject[0]);
 
-  for (const candidate of candidates) {
+  const parseCandidate = (candidate: string): number => {
     try {
       const parsed = JSON.parse(candidate) as unknown;
       const list = Array.isArray(parsed)
@@ -49,9 +47,22 @@ export function extractProposals(reply: string): Array<{ tool: AiToolName; argum
         if (!(toolName in WRITE_TOOLS)) continue;
         proposals.push({ tool: toolName, arguments: parsedItem.data.arguments, reason: parsedItem.data.reason });
       }
+      return list.length;
     } catch {
       // Non-JSON block: ignore — the plain reply text still stands.
+      return 0;
     }
+  };
+
+  let fencedFound = 0;
+  for (const candidate of candidates) {
+    fencedFound += parseCandidate(candidate);
+  }
+  // Fallback for models that emit a bare JSON object without fencing —
+  // only when no fenced block produced anything (avoids double-parsing).
+  if (fencedFound === 0) {
+    const actionObject = reply.match(/\{[\s\S]*"actions"[\s\S]*\}/);
+    if (actionObject) parseCandidate(actionObject[0]);
   }
   return proposals;
 }

@@ -30,16 +30,14 @@ export async function fetchMessages(conversationId: string): Promise<AiMessage[]
   const conversationUuid = parseInput(uuidSchema, conversationId, 'Conversation id');
   const userId = await requireUserId();
   // Ownership check first: a foreign conversation must 404, not leak.
-  const conversationRow = (
-    unwrap(
-      await getSupabase()
-        .from('ai_conversations')
-        .select('*')
-        .eq('id', conversationUuid)
-        .eq('user_id', userId)
-        .maybeSingle(),
-    ) as AiConversationRow | null
-  );
+  const { data: conversationData, error: conversationError } = await getSupabase()
+    .from('ai_conversations')
+    .select('*')
+    .eq('id', conversationUuid)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (conversationError) throw toApiError(conversationError);
+  const conversationRow = (conversationData as AiConversationRow | null) ?? null;
   if (!conversationRow) throw new NotFoundError('Conversation', conversationId);
   const rows = unwrap(
     await getSupabase()
@@ -80,16 +78,14 @@ export async function renameConversation(id: string, title: string): Promise<voi
 export async function deleteConversation(id: string): Promise<void> {
   const conversationId = parseInput(uuidSchema, id, 'Conversation id');
   const userId = await requireUserId();
-  const row = (
-    unwrap(
-      await getSupabase()
-        .from('ai_conversations')
-        .select('*')
-        .eq('id', conversationId)
-        .eq('user_id', userId)
-        .maybeSingle(),
-    ) as AiConversationRow | null
-  );
+  const { data: conversationData, error: conversationError } = await getSupabase()
+    .from('ai_conversations')
+    .select('*')
+    .eq('id', conversationId)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (conversationError) throw toApiError(conversationError);
+  const row = (conversationData as AiConversationRow | null) ?? null;
   if (!row) throw new NotFoundError('Conversation', id);
   const { error } = await getSupabase()
     .from('ai_conversations')
@@ -174,16 +170,14 @@ export async function decideAction(id: string, decision: 'approved' | 'rejected'
   const actionId = parseInput(uuidSchema, id, 'Action id');
   parseInput(z.object({ decision: z.enum(['approved', 'rejected']) }), { decision }, 'Decision');
   const userId = await requireUserId();
-  const current = (
-    unwrap(
-      await getSupabase()
-        .from('ai_actions')
-        .select('*')
-        .eq('id', actionId)
-        .eq('user_id', userId)
-        .maybeSingle(),
-    ) as AiActionRow | null
-  );
+  const { data: actionData, error: actionError } = await getSupabase()
+    .from('ai_actions')
+    .select('*')
+    .eq('id', actionId)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (actionError) throw toApiError(actionError);
+  const current = (actionData as AiActionRow | null) ?? null;
   if (!current) throw new NotFoundError('Action', id);
   if (current.status !== 'pending') {
     throw new ValidationError(`This action was already ${current.status}.`, [`status: This action was already ${current.status}`]);

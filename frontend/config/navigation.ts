@@ -1,6 +1,7 @@
 import {
   Activity,
   BarChart3,
+  Sparkles,
   Calendar,
   CalendarRange,
   CheckSquare,
@@ -30,6 +31,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/notes', label: 'Notes', icon: StickyNote },
   { href: '/activity', label: 'Activity', icon: Activity },
   { href: '/insights', label: 'Insights', icon: BarChart3 },
+  { href: '/assistant', label: 'AI Assistant', icon: Sparkles },
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
 
