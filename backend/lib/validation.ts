@@ -349,6 +349,29 @@ export const eventPatchSchema = z.object({
 });
 
 /* ------------------------------------------------------------------ */
+/* AI assistant                                                       */
+/* ------------------------------------------------------------------ */
+
+export const conversationTitleSchema = z
+  .string()
+  .trim()
+  .min(1, 'Title is required')
+  .max(200, 'Keep the title under 200 characters');
+
+export const aiMessageContentSchema = z
+  .string()
+  .trim()
+  .min(1, 'Message cannot be empty')
+  .max(4000, 'Keep the message under 4000 characters');
+
+/** Proposed write-action arguments are re-validated against the SAME
+ * schemas the real services use at execution time — the JSON the model
+ * emits is never trusted on its own. */
+export const aiActionDecisionSchema = z.object({
+  decision: z.enum(['approved', 'rejected']),
+});
+
+/* ------------------------------------------------------------------ */
 /* Activity log                                                       */
 /* ------------------------------------------------------------------ */
 

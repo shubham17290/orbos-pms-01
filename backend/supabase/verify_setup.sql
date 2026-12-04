@@ -6,17 +6,17 @@
 -- it changes nothing.
 --
 -- WHAT IT CHECKS (one row per check, plus a TOTAL row at the end):
---   1. All 11 app tables exist.
---   2. Row level security is enabled on all 11.
---   3. Exactly 44 owner policies exist (4 per table: SELECT/INSERT/UPDATE/
+--   1. All 14 app tables exist.
+--   2. Row level security is enabled on all 14.
+--   3. Exactly 56 owner policies exist (4 per table: SELECT/INSERT/UPDATE/
 --      DELETE, all named own_*), and no wide-open anon_* policy remains.
 --   4. The anon role has no privileges on any app table.
---   5. The authenticated role has full CRUD on all 11 tables.
---   6. user_id is NOT NULL on the 10 domain tables (profiles uses id = auth
+--   5. The authenticated role has full CRUD on all 14 tables.
+--   6. user_id is NOT NULL on the 13 domain tables (profiles uses id = auth
 --      user id instead).
 --   7. habit_entries has its (habit_id, date) uniqueness guard.
---   8. Every app table references auth.users (11 foreign keys: one per table).
---   9. At least 24 indexes exist across the app tables.
+--   8. Every app table references auth.users (14 foreign keys: one per table).
+--   9. At least 30 indexes exist across the app tables.
 --   10. goals.manual_progress exists (migration 5): integer, NOT NULL,
 --       DEFAULT 0, CHECK 0-100.
 --   11. profiles.avatar_url is gone (migration 4 dropped it).
@@ -28,63 +28,66 @@
 --   14. calendar_events (migration 8) has its expected shape: title/
 --       description/category/start_time/end_time/all_day columns and the
 --       end>=start CHECK.
+--   15. AI assistant tables (migration 9) exist with their role/status
+--       CHECKs (ai_messages roles, ai_actions lifecycle + tool names).
 --   13. status taxonomy (migration 7): goals.status allows
 --       not_started/on_hold/cancelled and tasks.status allows cancelled.
 --
--- If every check says PASS and the TOTAL row says PASS (0 of 14 checks
+-- If every check says PASS and the TOTAL row says PASS (0 of 15 checks
 -- failed), the database is ready: the app can sign users up, store their
 -- data, and keep each user's rows private.
 -- If a check says FAIL, re-run full_setup.sql (it is safe to re-run), then
 -- run this file again. Do not hand-edit tables to make a check pass — fix
 -- the setup script instead, so the fix survives the next fresh project.
 
-WITH tables_11 AS (
+WITH tables_14 AS (
   SELECT unnest(ARRAY[
     'goals', 'goal_milestones', 'tasks', 'profiles', 'habits',
     'habit_entries', 'routines', 'routine_activities', 'activity_logs',
-    'notes', 'calendar_events'
+    'notes', 'calendar_events', 'ai_conversations', 'ai_messages',
+    'ai_actions'
   ]) AS table_name
 ),
 checks AS (
   SELECT
-    '1. all 11 tables exist' AS check_name,
+    '1. all 14 tables exist' AS check_name,
     (SELECT count(*) FROM information_schema.tables t
-      JOIN tables_11 ON tables_11.table_name = t.table_name
-      WHERE t.table_schema = 'public') = 11 AS passed,
+      JOIN tables_14 ON tables_14.table_name = t.table_name
+      WHERE t.table_schema = 'public') = 14 AS passed,
     (SELECT count(*)::text FROM information_schema.tables t
-      JOIN tables_11 ON tables_11.table_name = t.table_name
-      WHERE t.table_schema = 'public') || ' of 11 tables found' AS detail,
+      JOIN tables_14 ON tables_14.table_name = t.table_name
+      WHERE t.table_schema = 'public') || ' of 14 tables found' AS detail,
     1 AS ord
   UNION ALL
   SELECT
-    '2. RLS enabled on all 11 tables',
+    '2. RLS enabled on all 14 tables',
     (SELECT count(*) FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
-      JOIN tables_11 ON tables_11.table_name = c.relname
-      WHERE n.nspname = 'public' AND c.relrowsecurity) = 11,
+      JOIN tables_14 ON tables_14.table_name = c.relname
+      WHERE n.nspname = 'public' AND c.relrowsecurity) = 14,
     (SELECT count(*)::text FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
-      JOIN tables_11 ON tables_11.table_name = c.relname
-      WHERE n.nspname = 'public' AND c.relrowsecurity) || ' of 11 tables have RLS on',
+      JOIN tables_14 ON tables_14.table_name = c.relname
+      WHERE n.nspname = 'public' AND c.relrowsecurity) || ' of 14 tables have RLS on',
     2 AS ord
   UNION ALL
   SELECT
-    '3. 44 owner policies (4 per table), no anon policies left',
+    '3. 56 owner policies (4 per table), no anon policies left',
     (SELECT count(*) FROM pg_policies
       WHERE schemaname = 'public'
-        AND tablename IN (SELECT table_name FROM tables_11)
-        AND policyname LIKE 'own\_%') = 44
+        AND tablename IN (SELECT table_name FROM tables_14)
+        AND policyname LIKE 'own\_%') = 56
       AND (SELECT count(*) FROM pg_policies
       WHERE schemaname = 'public'
-        AND tablename IN (SELECT table_name FROM tables_11)
+        AND tablename IN (SELECT table_name FROM tables_14)
         AND policyname LIKE 'anon\_%') = 0,
     (SELECT count(*)::text FROM pg_policies
       WHERE schemaname = 'public'
-        AND tablename IN (SELECT table_name FROM tables_11)
+        AND tablename IN (SELECT table_name FROM tables_14)
         AND policyname LIKE 'own\_%') || ' own_* policies, ' ||
     (SELECT count(*)::text FROM pg_policies
       WHERE schemaname = 'public'
-        AND tablename IN (SELECT table_name FROM tables_11)
+        AND tablename IN (SELECT table_name FROM tables_14)
         AND policyname LIKE 'anon\_%') || ' anon_* policies',
     3 AS ord
   UNION ALL
@@ -92,46 +95,46 @@ checks AS (
     '4. anon role has no privileges on app tables',
     (SELECT count(*) FROM information_schema.table_privileges
       WHERE table_schema = 'public'
-        AND table_name IN (SELECT table_name FROM tables_11)
+        AND table_name IN (SELECT table_name FROM tables_14)
         AND grantee = 'anon') = 0,
     (SELECT count(*)::text FROM information_schema.table_privileges
       WHERE table_schema = 'public'
-        AND table_name IN (SELECT table_name FROM tables_11)
+        AND table_name IN (SELECT table_name FROM tables_14)
         AND grantee = 'anon') || ' anon grants found',
     4 AS ord
   UNION ALL
   SELECT
-    '5. authenticated role has full CRUD on all 11 tables',
+    '5. authenticated role has full CRUD on all 14 tables',
     (SELECT count(*) FROM information_schema.table_privileges
       WHERE table_schema = 'public'
-        AND table_name IN (SELECT table_name FROM tables_11)
+        AND table_name IN (SELECT table_name FROM tables_14)
         AND grantee = 'authenticated'
-        AND privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE')) = 44,
+        AND privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE')) = 56,
     (SELECT count(*)::text FROM information_schema.table_privileges
       WHERE table_schema = 'public'
-        AND table_name IN (SELECT table_name FROM tables_11)
+        AND table_name IN (SELECT table_name FROM tables_14)
         AND grantee = 'authenticated'
-        AND privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE')) || ' of 44 expected grants',
+        AND privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE')) || ' of 56 expected grants',
     5 AS ord
   UNION ALL
   SELECT
-    '6. user_id is NOT NULL on the 10 domain tables',
+    '6. user_id is NOT NULL on the 13 domain tables',
     (SELECT count(*) FROM information_schema.columns
       WHERE table_schema = 'public'
         AND table_name IN (
           'goals', 'goal_milestones', 'tasks', 'habits',
           'habit_entries', 'routines', 'routine_activities', 'activity_logs',
-          'notes', 'calendar_events')
+          'notes', 'calendar_events', 'ai_conversations', 'ai_messages', 'ai_actions')
         AND column_name = 'user_id'
-        AND is_nullable = 'NO') = 10,
+        AND is_nullable = 'NO') = 13,
     (SELECT count(*)::text FROM information_schema.columns
       WHERE table_schema = 'public'
         AND table_name IN (
           'goals', 'goal_milestones', 'tasks', 'habits',
           'habit_entries', 'routines', 'routine_activities', 'activity_logs',
-          'notes', 'calendar_events')
+          'notes', 'calendar_events', 'ai_conversations', 'ai_messages', 'ai_actions')
         AND column_name = 'user_id'
-        AND is_nullable = 'NO') || ' of 10 user_id columns are NOT NULL',
+        AND is_nullable = 'NO') || ' of 13 user_id columns are NOT NULL',
     6 AS ord
   UNION ALL
   SELECT
@@ -164,7 +167,7 @@ checks AS (
           SELECT c.oid FROM pg_class c
           JOIN pg_namespace n ON n.oid = c.relnamespace
           WHERE n.nspname = 'public'
-            AND c.relname IN (SELECT table_name FROM tables_11))) = 11,
+            AND c.relname IN (SELECT table_name FROM tables_14))) = 14,
     (SELECT count(*)::text FROM pg_constraint
       WHERE contype = 'f'
         AND confrelid = 'auth.users'::regclass
@@ -172,17 +175,17 @@ checks AS (
           SELECT c.oid FROM pg_class c
           JOIN pg_namespace n ON n.oid = c.relnamespace
           WHERE n.nspname = 'public'
-            AND c.relname IN (SELECT table_name FROM tables_11))) || ' of 11 foreign keys to auth.users',
+            AND c.relname IN (SELECT table_name FROM tables_14))) || ' of 14 foreign keys to auth.users',
     8 AS ord
   UNION ALL
   SELECT
     '9. indexes exist across the app tables',
     (SELECT count(*) FROM pg_indexes
       WHERE schemaname = 'public'
-        AND tablename IN (SELECT table_name FROM tables_11)) >= 24,
+        AND tablename IN (SELECT table_name FROM tables_14)) >= 30,
     (SELECT count(*)::text FROM pg_indexes
       WHERE schemaname = 'public'
-        AND tablename IN (SELECT table_name FROM tables_11)) || ' indexes found',
+        AND tablename IN (SELECT table_name FROM tables_14)) || ' indexes found',
     9 AS ord
   UNION ALL
   SELECT
@@ -312,6 +315,45 @@ checks AS (
     THEN 'all 10 calendar_events columns present, end>=start CHECK present'
       ELSE 'calendar_events table missing or wrong shape (run full_setup.sql)' END,
     14 AS ord
+  UNION ALL
+  SELECT
+    '15. AI assistant tables have their expected shape (migration 9)',
+    EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE contype = 'c' AND conrelid = 'public.ai_messages'::regclass
+        AND pg_get_constraintdef(oid) LIKE '%role%'
+        AND pg_get_constraintdef(oid) LIKE '%assistant%'
+    )
+    AND EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE contype = 'c' AND conrelid = 'public.ai_actions'::regclass
+        AND pg_get_constraintdef(oid) LIKE '%pending%'
+        AND pg_get_constraintdef(oid) LIKE '%executed%'
+    )
+    AND EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE contype = 'c' AND conrelid = 'public.ai_actions'::regclass
+        AND pg_get_constraintdef(oid) LIKE '%create_task%'
+    ),
+    CASE WHEN EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE contype = 'c' AND conrelid = 'public.ai_messages'::regclass
+        AND pg_get_constraintdef(oid) LIKE '%role%'
+        AND pg_get_constraintdef(oid) LIKE '%assistant%'
+    )
+    AND EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE contype = 'c' AND conrelid = 'public.ai_actions'::regclass
+        AND pg_get_constraintdef(oid) LIKE '%pending%'
+        AND pg_get_constraintdef(oid) LIKE '%executed%'
+    )
+    AND EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE contype = 'c' AND conrelid = 'public.ai_actions'::regclass
+        AND pg_get_constraintdef(oid) LIKE '%create_task%'
+    ) THEN 'ai_messages role CHECK + ai_actions lifecycle/tool CHECKs present'
+      ELSE 'ai assistant tables missing or wrong shape (run full_setup.sql)' END,
+    15 AS ord
 )
 SELECT check_name, status, detail FROM (
   SELECT
@@ -324,6 +366,6 @@ SELECT check_name, status, detail FROM (
   SELECT
     'TOTAL',
     CASE WHEN (SELECT count(*) FROM checks WHERE NOT passed) = 0 THEN 'PASS' ELSE 'FAIL' END,
-    (SELECT count(*)::text FROM checks WHERE NOT passed) || ' of 14 checks failed',
+    (SELECT count(*)::text FROM checks WHERE NOT passed) || ' of 15 checks failed',
     99
 ) ORDER BY ord;

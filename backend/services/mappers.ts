@@ -1,5 +1,8 @@
 import type {
   ActivityLog,
+  AiAction,
+  AiConversation,
+  AiMessage,
   CalendarEvent,
   Goal,
   Note,
@@ -308,6 +311,72 @@ export function mapCalendarEvent(row: CalendarEventRow): CalendarEvent {
     startTime: row.start_time,
     endTime: row.end_time,
     allDay: row.all_day,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+export interface AiConversationRow {
+  id: string;
+  user_id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export function mapAiConversation(row: AiConversationRow): AiConversation {
+  return {
+    id: row.id,
+    title: row.title,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export interface AiMessageRow {
+  id: string;
+  user_id: string;
+  conversation_id: string;
+  role: AiMessage['role'];
+  content: string;
+  tool_context: Record<string, unknown> | null;
+  actions: Record<string, unknown>[] | null;
+  created_at: string;
+}
+
+export function mapAiMessage(row: AiMessageRow): AiMessage {
+  return {
+    id: row.id,
+    conversationId: row.conversation_id,
+    role: row.role,
+    content: row.content,
+    toolContext: row.tool_context,
+    actions: row.actions,
+    createdAt: row.created_at,
+  };
+}
+
+export interface AiActionRow {
+  id: string;
+  user_id: string;
+  conversation_id: string | null;
+  message_id: string | null;
+  tool_name: AiAction['toolName'];
+  arguments: Record<string, unknown>;
+  status: AiAction['status'];
+  result: Record<string, unknown> | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export function mapAiAction(row: AiActionRow): AiAction {
+  return {
+    id: row.id,
+    conversationId: row.conversation_id,
+    messageId: row.message_id,
+    toolName: row.tool_name,
+    arguments: row.arguments,
+    status: row.status,
+    result: row.result,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

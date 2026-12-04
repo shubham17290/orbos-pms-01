@@ -139,6 +139,56 @@ export interface CalendarEvent {
 }
 
 /* ------------------------------------------------------------------ */
+/* AI assistant                                                       */
+/* ------------------------------------------------------------------ */
+
+export type AiRole = 'user' | 'assistant' | 'system' | 'tool';
+
+export type AiToolName =
+  | 'create_task'
+  | 'create_goal'
+  | 'create_milestone'
+  | 'update_task'
+  | 'create_calendar_event';
+
+export type AiActionStatus = 'pending' | 'approved' | 'rejected' | 'executed' | 'failed';
+
+export interface AiConversation {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiMessage {
+  id: string;
+  conversationId: string;
+  role: AiRole;
+  content: string;
+  /** Compact snapshot of the read-tool results the assistant answered
+   * from (audit trail; spec §13: AI must not invent personal history). */
+  toolContext: Record<string, unknown> | null;
+  /** Proposed write actions attached to this assistant message
+   * (denormalized preview; authoritative state in aiActions). */
+  actions: Record<string, unknown>[] | null;
+  createdAt: string;
+}
+
+export interface AiAction {
+  id: string;
+  conversationId: string | null;
+  messageId: string | null;
+  toolName: AiToolName;
+  arguments: Record<string, unknown>;
+  status: AiActionStatus;
+  /** The actual service outcome (or error) after execution — the
+   * execution log required by spec §13. */
+  result: Record<string, unknown> | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/* ------------------------------------------------------------------ */
 /* Activity log                                                       */
 /* ------------------------------------------------------------------ */
 

@@ -40,21 +40,22 @@ without them throws an `ApiError` with code `configuration_error`.
 
 ### Database setup
 
-The database is 11 tables in the `public` schema, all owner-scoped with row
+The database is 14 tables in the `public` schema, all owner-scoped with row
 level security: `goals`, `goal_milestones`, `tasks`, `profiles`, `habits`,
 `habit_entries`, `routines`, `routine_activities`, `activity_logs`, `notes`,
-`calendar_events`. The migrations live in `backend/supabase/migrations/`
-(in order: core tables, per-user scoping, habits/routines/activity/profiles,
-drop avatar_url, manual progress, notes, status taxonomy, calendar events).
+`calendar_events`, `ai_conversations`, `ai_messages`, `ai_actions`. The
+migrations live in `backend/supabase/migrations/` (in order: core tables,
+per-user scoping, habits/routines/activity/profiles, drop avatar_url,
+manual progress, notes, status taxonomy, calendar events, AI assistant).
 
 - Fresh project, one shot: paste `backend/supabase/full_setup.sql` into the
-  Supabase SQL Editor and run it. It applies the eight migrations in order
+  Supabase SQL Editor and run it. It applies the nine migrations in order
   and ends with `NOTIFY pgrst, 'reload schema'` so the API picks the tables
   up immediately. Re-running it is safe. Never run migration 1 on its own:
   it grants `anon` full CRUD, and only migration 2 takes that away.
 - Verify it: paste `backend/supabase/verify_setup.sql` into the SQL Editor
-  and run it. It only reads the catalog and reports 14 checks — tables exist,
-  RLS on, 44 owner policies and no `anon` policies left, `anon` has no
+  and run it. It only reads the catalog and reports 15 checks — tables exist,
+  RLS on, 56 owner policies and no `anon` policies left, `anon` has no
   grants, `authenticated` has full CRUD, `user_id` is NOT NULL, the
   `habit_entries` uniqueness guard, foreign keys to `auth.users`,
   indexes, `goals.manual_progress` present (migration 5), and
@@ -157,6 +158,7 @@ Migrations, in order:
 | `20261204120000_create_notes.sql` | `notes` (pinned/archived/tags, goal/task links) |
 | `20261204120100_align_status_taxonomy.sql` | widened goal/task status CHECKs (D4) |
 | `20261204120200_create_calendar_events.sql` | `calendar_events` (start/end, all-day, categories) |
+| `20261204120300_create_ai_assistant_tables.sql` | `ai_conversations`, `ai_messages`, `ai_actions` (approval lifecycle) |
 
 ## Auth & per-user data
 
@@ -342,6 +344,27 @@ note kinds); adding them is a small follow-up migration.
 | `deleteEvent(id)` | Deletes the event. Throws `NotFoundError` for a missing/foreign id. |
 | `eventsOverlap(a, b)` / `findEventConflicts(candidate, events)` | Pure conflict helpers (spec Module 05): two timed events conflict on any overlap; all-day events are excluded by design. |
 
+### Assistant service
+
+`backend/services/assistant.service.ts` — persistence for the Personal AI
+Assistant. The LLM key lives ONLY in the server route
+(`frontend/app/api/assistant/chat/route.ts`), which verifies the caller's
+Supabase session, gathers read-tool context through a token-scoped client,
+and returns the assistant reply plus **proposed** actions.
+
+| Function | Description |
+|---|---|
+| `fetchConversations()` / `createConversation(title?)` / `renameConversation` / `deleteConversation` | Thread management; delete cascades messages. |
+| `fetchMessages(conversationId)` / `appendMessage(...)` | Ordered thread history; foreign conversations 404. |
+| `fetchActions({status?})` / `createPendingActions(...)` | Proposed write actions with lifecycle state. |
+| `decideAction(id, 'approved' \| 'rejected')` | User decision on a pending proposal (each action decided once). |
+| `executeApprovedAction(id)` | Runs the approved action through the REAL service functions (createTask/createGoal/createMilestone/updateTask/createEvent), records the actual outcome as `executed` + result or `failed` + error (spec §13 steps 7–10). |
+| `rejectAction(id)` | Marks a proposal rejected — nothing executes. |
+
+AI configuration (server-side env only): `AI_PROVIDER` (`openai` |
+`anthropic`), `AI_API_KEY`, `AI_MODEL`, optional `AI_BASE_URL`. Unset →
+the assistant surfaces an honest `configuration_error`; nothing is faked.
+
 ### Activity log service
 
 `backend/services/activity.service.ts`
@@ -424,7 +447,7 @@ project. It checks, in order:
 5. RLS / constraint / cascade smoke (asserted on row counts, not
    exceptions — `psql` prints SQL errors but does not raise, so a rejected
    statement is proven by the count staying put): `anon` is blocked from
-   all 11 tables; a second user reads 0 rows, cannot update/delete/insert-as
+   all 14 tables; a second user reads 0 rows, cannot update/delete/insert-as
    the first user's rows, but can CRUD their own; the owner can CRUD their
    own rows; foreign keys are enforced (including `user_id` → `auth.users`);
    the `habit_entries (habit_id, date)` unique constraint and the
