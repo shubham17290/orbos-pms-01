@@ -16,6 +16,9 @@ const mockGetCurrentUser = vi.fn();
 vi.mock('@/hooks/use-planner-data', () => ({
   useTasks: () => mockUseTasks(),
   useGoals: () => mockUseGoals(),
+  // The planner reads calendar events too (Phase 05 remainder); the
+  // tests below exercise task behaviour, so an empty event list is fine.
+  useEvents: () => ({ data: [], loading: false, error: null, reload: vi.fn() }),
 }));
 vi.mock('@/hooks/use-data-refresh', () => ({
   useDataRefresh: () => ({ version: 0, notifyDataChanged: mockNotify }),
