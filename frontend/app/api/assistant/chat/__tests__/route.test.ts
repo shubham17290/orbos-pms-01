@@ -57,6 +57,19 @@ describe('POST /api/assistant/chat', () => {
     });
   });
 
+  it('verifies the bearer token by passing it to getUser explicitly (regression)', async () => {
+    // Mirrors real auth-js: getUser() with no argument reads the stored
+    // session, which never exists server-side → "Auth session missing".
+    mockGetUser.mockImplementation(async (jwt?: string) =>
+      jwt === 'live-token'
+        ? { data: { user: { id: 'user-1' } }, error: null }
+        : { data: { user: null }, error: { message: 'Auth session missing!' } },
+    );
+    const res = await POST(request({ message: 'hi' }, 'live-token'));
+    expect(res.status).toBe(200);
+    expect(mockGetUser).toHaveBeenCalledWith('live-token');
+  });
+
   it('requires a bearer token (401 without one; never trusts a body user id)', async () => {
     const response = await POST(request({ message: 'hi' }));
     expect(response.status).toBe(401);
