@@ -20,6 +20,12 @@ vi.mock('@backend/lib/ai/llm-client', () => ({
 }));
 vi.mock('@backend/lib/ai/tools', () => ({
   createUserScopedClient: vi.fn(() => ({ auth: { getUser: mockGetUser } })),
+  // Mirrors the real helper's contract on top of mockGetUser (the helper
+  // itself is tested against real supabase-js in verify-access-token.test).
+  verifyAccessToken: async (_url: string, _key: string, token: string) => {
+    const { data, error } = await mockGetUser(token);
+    return error || !data?.user ? null : { id: data.user.id };
+  },
   gatherReadContext: (...args: unknown[]) => mockGatherReadContext(...args),
   writeToolsPrompt: vi.fn(() => ''),
   WRITE_TOOLS: {},

@@ -24,6 +24,31 @@ export function createUserScopedClient(supabaseUrl: string, anonKey: string, acc
   });
 }
 
+/**
+ * Verify a caller's access token with Supabase Auth (GET /auth/v1/user).
+ *
+ * Deliberately uses a CLEAN client — no global `authorization` header.
+ * supabase-js builds the auth client's headers as
+ * `{ Authorization: 'Bearer <key>', apikey, ...globalHeaders }` and
+ * `getUser(jwt)` then sets `Authorization` again; a lowercase global
+ * `authorization` survives alongside it, and fetch merges the two into
+ * `"Bearer X, Bearer X"`, which Supabase rejects (every request 401'd).
+ * The token MUST also be passed explicitly: `getUser()` with no argument
+ * reads a stored session, which never exists server-side.
+ */
+export async function verifyAccessToken(
+  supabaseUrl: string,
+  anonKey: string,
+  accessToken: string,
+): Promise<{ id: string } | null> {
+  const client = createClient(supabaseUrl, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  const { data, error } = await client.auth.getUser(accessToken);
+  if (error || !data?.user) return null;
+  return { id: data.user.id };
+}
+
 export interface ReadToolContext {
   today: string;
 }
