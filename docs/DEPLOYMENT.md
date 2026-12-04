@@ -11,7 +11,7 @@ Next.js 13 (App Router) on **Vercel** · Supabase (Postgres 17 + Auth + RLS)
    `gymyytopgilmepapfczk`). For a fresh project run
    `backend/supabase/full_setup.sql` in the SQL Editor, then
    `backend/supabase/verify_setup.sql` — all 15 checks must PASS.
-2. **Vercel** — Import `shubham17290/OrbOS01` (framework auto-detects
+2. **Vercel** — Import `shubham17290/orbos-pms-01` (framework auto-detects
    Next.js) and set these **Environment Variables** (all environments):
    | Name | Value |
    |---|---|

@@ -39,8 +39,8 @@ Supabase (Postgres + Auth + RLS) · Google Gemini**.
 Gemini API key for the assistant.
 
 ```bash
-git clone https://github.com/shubham17290/OrbOS01.git
-cd OrbOS01
+git clone https://github.com/shubham17290/orbos-pms-01.git
+cd orbos-pms-01
 npm install
 cp frontend/.env.local.example frontend/.env.local   # then fill in the values
 npm run dev                                          # http://localhost:3000
@@ -96,7 +96,7 @@ can read and write nothing; sign-up is the only way in). Schema lives in
 
 The repo ships a `vercel.json`, so no build settings need changing.
 
-1. [vercel.com/new](https://vercel.com/new) → import `shubham17290/OrbOS01` →
+1. [vercel.com/new](https://vercel.com/new) → import `shubham17290/orbos-pms-01` →
    leave **Root Directory** as `./`.
 2. Add the environment variables above (you can paste your whole `.env.local`
    into the first Key field).
