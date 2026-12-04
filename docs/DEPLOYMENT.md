@@ -19,7 +19,7 @@ Next.js 13 (App Router) on **Vercel** · Supabase (Postgres 17 + Auth + RLS)
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | the project's **anon/publishable** key (public by design) |
    | `AI_PROVIDER` | `gemini` |
    | `AI_API_KEY` | your Gemini key (**server-side only**) |
-   | `AI_MODEL` | `gemini-2.5-flash` |
+   | `AI_MODEL` | `gemini-3.5-flash-lite` |
 3. **Supabase Auth → URL configuration** — set Site URL to the Vercel
    domain and add it to the redirect allow-list so confirmation/magic links
    work.

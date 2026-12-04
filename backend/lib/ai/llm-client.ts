@@ -9,7 +9,7 @@ import { ApiError } from '../errors';
  *                must never reach the client bundle; only this module,
  *                imported exclusively by the /api/assistant route, reads it)
  *   AI_MODEL    = model id for the provider (sane default per provider;
- *                e.g. 'gemini-2.5-flash' for the Gemini free tier)
+ *                e.g. 'gemini-3.5-flash-lite' for the Gemini free tier)
  *   AI_BASE_URL = optional override (self-hosted / proxy gateways)
  *
  * The key is read lazily per call: builds in environments without the
@@ -42,11 +42,12 @@ function readConfig(): ProviderConfig | null {
     provider,
     apiKey,
     model:
-      process.env.AI_MODEL ??
+      // `||` (not `??`): an empty AI_MODEL= line falls back to the default.
+      process.env.AI_MODEL ||
       (provider === 'anthropic'
         ? 'claude-3-5-sonnet-latest'
         : provider === 'gemini'
-          ? 'gemini-2.5-flash'
+          ? 'gemini-3.5-flash-lite'
           : 'gpt-4o-mini'),
     baseUrl: process.env.AI_BASE_URL ?? '',
   };

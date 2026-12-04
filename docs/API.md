@@ -362,7 +362,7 @@ and returns the assistant reply plus **proposed** actions.
 | `rejectAction(id)` | Marks a proposal rejected — nothing executes. |
 
 AI configuration (server-side env only): `AI_PROVIDER` (`gemini` |
-`openai` | `anthropic`; Gemini free tier works with `AI_MODEL=gemini-2.5-flash`),
+`openai` | `anthropic`; Gemini free tier works with `AI_MODEL=gemini-3.5-flash-lite`),
 `AI_API_KEY`, `AI_MODEL`, optional `AI_BASE_URL`. Unset → the assistant
 surfaces an honest `configuration_error`; nothing is faked.
 
