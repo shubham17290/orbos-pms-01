@@ -1,18 +1,21 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useTasks, useGoals } from '@/hooks/use-planner-data';
+import { useEffect, useMemo, useState } from 'react';
+import { useTasks, useGoals, useEvents } from '@/hooks/use-planner-data';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { format, startOfMonth, endOfMonth, addMonths, subMonths, eachDayOfInterval, isSameMonth, isSameDay, getDay } from 'date-fns';
 import { TaskFormDialog } from '@/features/tasks/components/task-form-dialog';
-import { formatDateKey, todayKey, formatTimeKey, toDateKey } from '@/lib/dates';
-import { Calendar, Plus, ChevronLeft, ChevronRight, Target } from 'lucide-react';
+import { EventFormDialog } from '@/features/calendar/components/event-form-dialog';
+import { ConfirmDialog } from '@/components/shared/confirm-dialog';
+import { formatDateKey, todayKey, formatTimeKey, toDateKey, formatTimestamp } from '@/lib/dates';
+import { Calendar, Clock, Plus, ChevronLeft, ChevronRight, Target, SquarePen, Trash2 } from 'lucide-react';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
 import { updateTask } from '@backend/services/tasks.service';
-import type { Goal, Task } from '@backend/types/planner';
+import { deleteEvent } from '@backend/services/events.service';
+import type { CalendarEvent, Goal, Task } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
 import { SectionHeader } from '@/components/shared/section-header';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -21,9 +24,27 @@ export default function CalendarPage() {
   const { version, notifyDataChanged } = useDataRefresh();
   const tasks = useTasks();
   const goals = useGoals();
+  const events = useEvents();
   const [openTask, setOpenTask] = useState(false);
+  const [openEvent, setOpenEvent] = useState(false);
+  const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
+  const [deletingEvent, setDeletingEvent] = useState<CalendarEvent | null>(null);
   const [month, setMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState(todayKey());
+
+  // Events (migration 8): mapped to local date keys for the grid + day
+  // panel. Must run unconditionally (rules of hooks) — it sits above the
+  // loading/error early returns below.
+  const eventsByDate = useMemo(() => {
+    const map = new Map<string, CalendarEvent[]>();
+    for (const event of events.data ?? []) {
+      const key = toDateKey(new Date(event.startTime));
+      const existing = map.get(key) ?? [];
+      existing.push(event);
+      map.set(key, existing);
+    }
+    return map;
+  }, [events.data]);
 
   if (tasks.loading || goals.loading) {
     return (
@@ -74,6 +95,7 @@ export default function CalendarPage() {
     }
   });
   const dayGoals = goalsByDate.get(selectedDate) ?? [];
+  const dayEvents = eventsByDate.get(selectedDate) ?? [];
   // Tasks with no due date never appear on the calendar — say so (M12).
   const undatedCount = taskList.filter((t) => !t.dueDate).length;
 
@@ -83,6 +105,37 @@ export default function CalendarPage() {
   return (
     <>
       <TaskFormDialog open={openTask} onOpenChange={setOpenTask} />
+      <EventFormDialog
+        open={openEvent}
+        onOpenChange={setOpenEvent}
+        event={editingEvent}
+        defaultDate={selectedDate}
+      />
+      <ConfirmDialog
+        open={deletingEvent !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeletingEvent(null);
+        }}
+        title="Delete event?"
+        description={
+          deletingEvent
+            ? `Delete "${deletingEvent.title}"? This cannot be undone.`
+            : 'Delete this event? This cannot be undone.'
+        }
+        confirmLabel="Delete event"
+        onConfirm={async () => {
+          const event = deletingEvent;
+          if (!event) return;
+          try {
+            await deleteEvent(event.id);
+            toast.success('Event deleted');
+            setDeletingEvent(null);
+            notifyDataChanged();
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : 'Could not delete the event');
+          }
+        }}
+      />
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
@@ -101,6 +154,16 @@ export default function CalendarPage() {
             </Button>
             <Button onClick={() => setOpenTask(true)} className="gap-1.5 sm:px-4">
               <Plus className="h-4 w-4" aria-hidden /> Add task
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setEditingEvent(null);
+                setOpenEvent(true);
+              }}
+              className="gap-1.5 sm:px-4"
+            >
+              <Plus className="h-4 w-4" aria-hidden /> Add event
             </Button>
           </div>
         </div>
@@ -131,6 +194,7 @@ export default function CalendarPage() {
                     const dateStr = toDateKey(day);
                     const dtasks = tasksByDate.get(dateStr) ?? [];
                     const dgoals = goalsByDate.get(dateStr) ?? [];
+                    const devents = eventsByDate.get(dateStr) ?? [];
                     const isCurrentMonth = isSameMonth(day, month);
                     const isTodayCal = isSameDay(day, new Date());
                     const isSelected = dateStr === selectedDate;
@@ -172,6 +236,16 @@ export default function CalendarPage() {
                             )}
                           </div>
                         )}
+                        {devents.length > 0 && !isSelected && (
+                          <div className="flex gap-0.5" title={`${devents.length} event${devents.length !== 1 ? 's' : ''}`}>
+                            {devents.slice(0, 3).map((e) => (
+                              <div key={e.id} className={cn('h-1.5 w-1.5 rounded-full', e.allDay ? 'bg-muted-foreground' : 'bg-primary')} />
+                            ))}
+                            {devents.length > 3 && (
+                              <span className="text-[10px] font-medium text-foreground">{devents.length - 3}</span>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -194,23 +268,92 @@ export default function CalendarPage() {
                   <CardTitle>
                     {isToday ? 'Today' : formatDateKey(selectedDate, 'EEEE, MMM d, yyyy')}
                   </CardTitle>
-                  <Button onClick={() => setOpenTask(true)} size="sm" className="gap-1.5">
-                    <Plus className="h-4 w-4" aria-hidden /> Add task
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      onClick={() => {
+                        setEditingEvent(null);
+                        setOpenEvent(true);
+                      }}
+                      size="sm"
+                      variant="outline"
+                      className="gap-1.5"
+                    >
+                      <Plus className="h-4 w-4" aria-hidden /> Add event
+                    </Button>
+                    <Button onClick={() => setOpenTask(true)} size="sm" className="gap-1.5">
+                      <Plus className="h-4 w-4" aria-hidden /> Add task
+                    </Button>
+                  </div>
                 </div>
               </CardHeader>
               <CardContent className="p-6">
+                {/* Events occupy scheduled time (spec Module 05: distinct
+                   from task deadlines); shown above the task list. */}
+                {dayEvents.length > 0 && (
+                  <div className={dayTasks.length > 0 || dayGoals.length > 0 ? 'mb-6' : ''}>
+                    <h3 className="mb-2 flex items-center gap-2 text-body font-medium text-foreground">
+                      <Clock className="h-4 w-4 text-primary" aria-hidden /> Events
+                    </h3>
+                    <ul className="space-y-2">
+                      {dayEvents.map((event) => (
+                        <li key={event.id} className="p-3 rounded-lg border border-border bg-card group">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <h4 className="text-body font-medium truncate">{event.title}</h4>
+                              <p className="mt-1 text-caption text-muted-foreground truncate">
+                                {event.allDay
+                                  ? 'All day'
+                                  : `${formatTimestamp(event.startTime, 'h:mm a')} – ${formatTimestamp(event.endTime, 'h:mm a')}`}
+                                {event.category !== 'General' && <> · {event.category}</>}
+                              </p>
+                              {event.description && (
+                                <p className="mt-1 text-caption text-muted-foreground truncate">{event.description}</p>
+                              )}
+                            </div>
+                            <div className="flex shrink-0 items-center gap-0.5">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7"
+                                aria-label={`Edit event ${event.title}`}
+                                onClick={() => {
+                                  setEditingEvent(event);
+                                  setOpenEvent(true);
+                                }}
+                              >
+                                <SquarePen className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                                aria-label={`Delete event ${event.title}`}
+                                onClick={() => setDeletingEvent(event)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 {dayTasks.length === 0 ? (
-                  <EmptyState
-                    icon={Calendar}
-                    title="No tasks scheduled"
-                    description={isToday ? "Nothing planned for today. Enjoy your break!" : "No tasks scheduled for this day."}
-                    action={
-                      <Button variant="outline" size="sm" onClick={() => setOpenTask(true)}>
-                        <Plus className="mr-2 h-4 w-4" aria-hidden /> Create task
-                      </Button>
-                    }
-                  />
+                  dayEvents.length === 0 ? (
+                    <EmptyState
+                      icon={Calendar}
+                      title="No tasks scheduled"
+                      description={isToday ? "Nothing planned for today. Enjoy your break!" : "No tasks scheduled for this day."}
+                      action={
+                        <Button variant="outline" size="sm" onClick={() => setOpenTask(true)}>
+                          <Plus className="mr-2 h-4 w-4" aria-hidden /> Create task
+                        </Button>
+                      }
+                    />
+                  ) : (
+                    <p className="text-caption text-muted-foreground">No tasks due on this day — the events above are the schedule.</p>
+                  )
                 ) : (
                   <ul className="space-y-2">
                     {dayTasks.map((task) => (

@@ -16,6 +16,8 @@ const mockUpdateTask = vi.fn(async (_id: string, _input: unknown) => undefined a
 vi.mock('@/hooks/use-planner-data', () => ({
   useTasks: () => mockUseTasks(),
   useGoals: () => mockUseGoals(),
+  // Events arrived with migration 8; these fixtures have none.
+  useEvents: () => ({ data: [], loading: false, error: null, reload: () => {} }),
 }));
 vi.mock('@/hooks/use-data-refresh', () => ({
   useDataRefresh: () => ({ version: 0, notifyDataChanged: mockNotify }),
