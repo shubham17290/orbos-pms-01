@@ -44,8 +44,11 @@ export async function POST(request: Request) {
   }
 
   // Verify the token and get the authenticated identity server-side.
+  // The token MUST be passed explicitly: getUser() without an argument reads
+  // the client's stored session, which never exists server-side
+  // (persistSession: false) — it would reject every valid token.
   const authClient = createUserScopedClient(supabaseUrl, anonKey, accessToken);
-  const { data: userData, error: userError } = await authClient.auth.getUser();
+  const { data: userData, error: userError } = await authClient.auth.getUser(accessToken);
   if (userError || !userData?.user) {
     return NextResponse.json({ error: { code: 'unauthenticated', message: 'Your session has expired. Sign in again.' } }, { status: 401 });
   }
