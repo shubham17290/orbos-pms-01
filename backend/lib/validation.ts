@@ -169,7 +169,7 @@ export const milestonePatchSchema = z.object({
 /* Habits                                                             */
 /* ------------------------------------------------------------------ */
 
-export const habitFrequencySchema = z.enum(['daily', 'weekly'] as [HabitFrequency, ...HabitFrequency[]]);
+export const habitFrequencySchema = z.enum(['daily', 'weekly', 'custom'] as [HabitFrequency, ...HabitFrequency[]]);
 
 export const habitInputSchema = z
   .object({
@@ -181,10 +181,10 @@ export const habitInputSchema = z
     startDate: dateSchema,
     reminderPreference: z.boolean(),
   })
-  // M4: a weekly habit with no target days can never be checked off
-  // (isApplicable is `targetDays.includes(today)`), so require >= 1 day.
-  .refine((v) => v.frequency !== 'weekly' || v.targetDays.length > 0, {
-    message: 'Choose at least one target day for a weekly habit',
+  // M4: a weekly or custom habit with no target days can never be checked
+  // off (isApplicable is `targetDays.includes(today)`), so require >= 1 day.
+  .refine((v) => (v.frequency !== 'weekly' && v.frequency !== 'custom') || v.targetDays.length > 0, {
+    message: 'Choose at least one target day for a weekly or custom habit',
     path: ['targetDays'],
   });
 
@@ -203,9 +203,9 @@ export const habitPatchSchema = z
   // (e.g. clearing targetDays on an already-weekly habit) are caught by the
   // effective-state check in updateHabit, which knows the stored row.
   .refine(
-    (v) => !(v.frequency === 'weekly' && v.targetDays !== undefined && v.targetDays.length === 0),
+    (v) => !((v.frequency === 'weekly' || v.frequency === 'custom') && v.targetDays !== undefined && v.targetDays.length === 0),
     {
-      message: 'Choose at least one target day for a weekly habit',
+      message: 'Choose at least one target day for a weekly or custom habit',
       path: ['targetDays'],
     },
   );

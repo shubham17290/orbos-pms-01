@@ -55,7 +55,7 @@ export interface Task {
 /* Habits                                                             */
 /* ------------------------------------------------------------------ */
 
-export type HabitFrequency = 'daily' | 'weekly';
+export type HabitFrequency = 'daily' | 'weekly' | 'custom';
 
 export interface Habit {
   id: string;

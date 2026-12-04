@@ -65,7 +65,7 @@ export default function HabitsPage() {
   }, [version, today]);
 
   async function saveHabit(values: {
-    name: string; description: string; category: string; frequency: 'daily' | 'weekly';
+    name: string; description: string; category: string; frequency: 'daily' | 'weekly' | 'custom';
     targetDays: number[]; startDate: string;
   }) {
     try {
@@ -210,7 +210,7 @@ export default function HabitsPage() {
                     const dayHabits = habits.filter(h => {
                       const startsOnOrBefore = new Date(h.startDate) <= new Date(dateKey);
                       const applies = h.frequency === 'daily' ||
-                        (h.frequency === 'weekly' && h.targetDays.includes(day.getDay()));
+                        ((h.frequency === 'weekly' || h.frequency === 'custom') && h.targetDays.includes(day.getDay()));
                       return startsOnOrBefore && applies && h.active;
                     });
                     const completedToday = dayHabits.filter(h => {
@@ -289,7 +289,7 @@ export default function HabitsPage() {
                   <div className="space-y-2">
                     {habits.map((habit) => {
                       const isApplicable = habit.frequency === 'daily' ||
-                        (habit.frequency === 'weekly' && habit.targetDays.includes(new Date().getDay()));
+                        ((habit.frequency === 'weekly' || habit.frequency === 'custom') && habit.targetDays.includes(new Date().getDay()));
                       const entry = getHabitEntrySync(habit.id, today);
                       const done = entry?.completed ?? false;
                       return (
@@ -347,7 +347,13 @@ export default function HabitsPage() {
                         <div key={habit.id} className="flex items-center justify-between gap-3 p-3 rounded-lg border border-transparent hover:bg-secondary/50 transition-colors">
                           <div className="flex-1 min-w-0">
                             <h4 className="text-body font-medium truncate">{habit.name}</h4>
-                            <p className="text-caption text-muted-foreground truncate">{habit.category} · {habit.frequency}</p>
+                            <p className="text-caption text-muted-foreground truncate">
+                              {habit.category} · {habit.frequency === 'custom'
+                                ? `custom · ${habit.targetDays.map((d) => DAYS[d]).join(', ') || 'no days'}`
+                                : habit.frequency === 'weekly'
+                                  ? `weekly · ${habit.targetDays.map((d) => DAYS[d]).join(', ') || 'no days'}`
+                                  : 'daily'}
+                            </p>
                             <div className="mt-1 flex items-center gap-2">
                               <span className="text-caption font-medium text-foreground">{streak.current} day streak</span>
                               <span className="text-caption text-muted-foreground">· {streak.longest} best</span>
@@ -406,7 +412,7 @@ function HabitFormDialog({ open, onOpenChange, habit = null, onSubmit }: { open:
     name: habit?.name ?? '',
     description: habit?.description ?? '',
     category: habit?.category ?? 'Personal Development',
-    frequency: (habit?.frequency ?? 'daily') as 'daily' | 'weekly',
+    frequency: (habit?.frequency ?? 'daily') as 'daily' | 'weekly' | 'custom',
     targetDays: habit?.targetDays ?? [],
     startDate: habit?.startDate ?? todayKey(),
   });
@@ -417,8 +423,8 @@ function HabitFormDialog({ open, onOpenChange, habit = null, onSubmit }: { open:
   const [targetDaysError, setTargetDaysError] = useState<string | null>(null);
 
   function handleSubmit() {
-    if (formData.frequency === 'weekly' && selectedDays.length === 0) {
-      setTargetDaysError('Select at least one target day for a weekly habit.');
+    if ((formData.frequency === 'weekly' || formData.frequency === 'custom') && selectedDays.length === 0) {
+      setTargetDaysError('Select at least one target day for a weekly or custom habit.');
       return;
     }
     onSubmit({ ...formData, targetDays: selectedDays });
@@ -447,7 +453,7 @@ function HabitFormDialog({ open, onOpenChange, habit = null, onSubmit }: { open:
           <div className="space-y-2">
             <label className="text-caption font-medium text-foreground">Frequency</label>
             <Select value={formData.frequency} onValueChange={(v) => {
-              setFormData({ ...formData, frequency: v as 'daily' | 'weekly' });
+              setFormData({ ...formData, frequency: v as 'daily' | 'weekly' | 'custom' });
               if (v === 'daily') {
                 setSelectedDays([]);
                 setTargetDaysError(null);
@@ -459,10 +465,11 @@ function HabitFormDialog({ open, onOpenChange, habit = null, onSubmit }: { open:
               <SelectContent>
                 <SelectItem value="daily">Daily</SelectItem>
                 <SelectItem value="weekly">Weekly</SelectItem>
+                <SelectItem value="custom">Custom days</SelectItem>
               </SelectContent>
             </Select>
           </div>
-          {formData.frequency === 'weekly' && (
+          {(formData.frequency === 'weekly' || formData.frequency === 'custom') && (
             <div className="space-y-2">
               <label className="text-caption font-medium text-foreground">Target days</label>
               <div className="grid grid-cols-7 gap-1">
