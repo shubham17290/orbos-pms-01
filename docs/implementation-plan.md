@@ -16,14 +16,14 @@ the next; every phase ends with a report in `docs/development-reports/`.
 3. Every new module follows the established pattern: zod schema → service
    (owner-scoped, typed errors) → mapper → page/dialogs → tests → docs.
 
-## Open decisions (block or shape phases)
+## Decisions — RESOLVED by product owner (2026-12-04)
 
-| # | Decision | Options | Default if no answer |
-|---|---|---|---|
-| D1 | Backend/data layer | A: keep Supabase services · B: NestJS+Prisma rebuild · C: A + documented REST contracts (**recommended**) | C |
-| D2 | Design palette | Keep graphite+gold (QA'd) · Adopt spec green `#34D399` · Keep graphite surfaces, switch accent to green | Keep graphite+gold |
-| D3 | First build phase | Notes (Module 08) · Insights (Module 10) · Calendar events (Module 06) · Taxonomy alignment first | Notes |
-| D4 | Taxonomy alignment | Adopt spec statuses/categories exactly (migration + UI) · Keep current, map in UI · Partial (add `cancelled`/`not_started`/`on_hold` now, categories later) | Partial |
+| # | Decision | Resolution |
+|---|---|---|
+| D1 | Backend/data layer | **C** — keep the Supabase service layer; document REST contracts in `docs/api-contracts/`; Postgres RPCs for server-side integrity; no NestJS rewrite. |
+| D2 | Design palette | **Keep graphite + gold** (QA'd theme). Spec green palette noted as a suggestion only. |
+| D3 | First build phase | **Notes module** (Phase 07 pulled forward), then continue down the phase list. |
+| D4 | Taxonomy alignment | **Partial now** — add task `cancelled` status and goal `not_started`/`on_hold` statuses (backward-compatible migration + UI); extended categories later. |
 
 ## Phase 00 — Discovery & Planning ✅ (this document set)
 
