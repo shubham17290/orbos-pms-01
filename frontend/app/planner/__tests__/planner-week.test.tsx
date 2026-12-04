@@ -15,6 +15,7 @@ const mockUseGoals = vi.fn();
 vi.mock('@/hooks/use-planner-data', () => ({
   useTasks: () => mockUseTasks(),
   useGoals: () => mockUseGoals(),
+  useEvents: () => ({ data: [], loading: false, error: null, reload: vi.fn() }),
 }));
 vi.mock('@/hooks/use-data-refresh', () => ({
   useDataRefresh: () => ({ version: 0, notifyDataChanged: mockNotify }),
