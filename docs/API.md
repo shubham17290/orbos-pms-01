@@ -40,20 +40,21 @@ without them throws an `ApiError` with code `configuration_error`.
 
 ### Database setup
 
-The database is 9 tables in the `public` schema, all owner-scoped with row
+The database is 10 tables in the `public` schema, all owner-scoped with row
 level security: `goals`, `goal_milestones`, `tasks`, `profiles`, `habits`,
-`habit_entries`, `routines`, `routine_activities`, `activity_logs`. The
-migrations live in `backend/supabase/migrations/` (in order: core tables,
-then per-user scoping, then habits/routines/activity/profiles).
+`habit_entries`, `routines`, `routine_activities`, `activity_logs`, `notes`.
+The migrations live in `backend/supabase/migrations/` (in order: core tables,
+per-user scoping, habits/routines/activity/profiles, drop avatar_url,
+manual progress, notes).
 
 - Fresh project, one shot: paste `backend/supabase/full_setup.sql` into the
-  Supabase SQL Editor and run it. It applies the three migrations in order
+  Supabase SQL Editor and run it. It applies the six migrations in order
   and ends with `NOTIFY pgrst, 'reload schema'` so the API picks the tables
   up immediately. Re-running it is safe. Never run migration 1 on its own:
   it grants `anon` full CRUD, and only migration 2 takes that away.
 - Verify it: paste `backend/supabase/verify_setup.sql` into the SQL Editor
-  and run it. It only reads the catalog and reports 11 checks — tables exist,
-  RLS on, 36 owner policies and no `anon` policies left, `anon` has no
+  and run it. It only reads the catalog and reports 12 checks — tables exist,
+  RLS on, 40 owner policies and no `anon` policies left, `anon` has no
   grants, `authenticated` has full CRUD, `user_id` is NOT NULL, the
   `habit_entries` uniqueness guard, foreign keys to `auth.users`,
   indexes, `goals.manual_progress` present (migration 5), and
@@ -151,6 +152,9 @@ Migrations, in order:
 | `20261109131232_create_goals_tasks_schema.sql` | `goals`, `goal_milestones`, `tasks` |
 | `20261122120000_add_user_scoping.sql` | `user_id` on the above + per-user RLS |
 | `20261122120001_create_habits_routines_activity_profiles.sql` | `profiles`, `habits`, `habit_entries`, `routines`, `routine_activities`, `activity_logs` |
+| `20261127120000_drop_avatar_url.sql` | drops `profiles.avatar_url` |
+| `20261127120001_add_manual_progress.sql` | `goals.manual_progress` |
+| `20261204120000_create_notes.sql` | `notes` (pinned/archived/tags, goal/task links) |
 
 ## Auth & per-user data
 
@@ -308,6 +312,21 @@ manually set progress. See [Behaviour notes](#behaviour-notes).
 | `reorderRoutineActivities(routineId, orderedIds)` | Reorders activities. `orderedIds` must list every activity exactly once. |
 | `logRoutineCompletion(routineId)` | Logs a `routine_completed` activity. |
 
+### Notes service
+
+`backend/services/notes.service.ts`
+
+| Function | Description |
+|---|---|
+| `fetchNotes(options?)` | The caller's notes, pinned first then newest edited. Server-side filters: `archived` (`false`/`true`/`undefined` = everything), `search` (case-insensitive on title or body; PostgREST filter-syntax characters are stripped from the term), `tag`, `category`, `goalId`, `taskId`. |
+| `fetchNote(id)` | One note, or `null`. |
+| `createNote(input)` | Creates a note (`title`, `body` Markdown, `category`, `pinned`, `archived`, `tags` <= 20 after trim/dedupe, `goalId`, `taskId`). |
+| `updateNote(id, patch)` | Partial update; bumps `updated_at`; a no-op for an empty patch. Throws `NotFoundError` for a missing/foreign id. |
+| `deleteNote(id)` | Deletes the note. Throws `NotFoundError` for a missing/foreign id. |
+
+Notes carry no activity-log entries yet (the activity type vocabulary has no
+note kinds); adding them is a small follow-up migration.
+
 ### Activity log service
 
 `backend/services/activity.service.ts`
@@ -370,7 +389,7 @@ project. It checks, in order:
    reading `request.jwt.claims`, falling back to `app.current_user`; the
    `anon`/`authenticated` roles are created first, since the migrations
    grant policies to them).
-2. `verify_setup.sql` reports 11/11 + TOTAL PASS.
+2. `verify_setup.sql` reports 12/12 + TOTAL PASS.
 3. Migration 5: `manual_progress` column exists (default 0, NOT NULL) with
    its CHECK 0–100, `avatar_url` is gone from `profiles`, and the
    progress → `manual_progress` backfill runs on first apply only
@@ -380,7 +399,7 @@ project. It checks, in order:
 5. RLS / constraint / cascade smoke (asserted on row counts, not
    exceptions — `psql` prints SQL errors but does not raise, so a rejected
    statement is proven by the count staying put): `anon` is blocked from
-   all 9 tables; a second user reads 0 rows, cannot update/delete/insert-as
+   all 10 tables; a second user reads 0 rows, cannot update/delete/insert-as
    the first user's rows, but can CRUD their own; the owner can CRUD their
    own rows; foreign keys are enforced (including `user_id` → `auth.users`);
    the `habit_entries (habit_id, date)` unique constraint and the
@@ -407,7 +426,7 @@ correct.
 
 - **Live end-to-end verification done.** The live Supabase project
   `gymyytopgilmepapfczk` was verified on 2026-11-26:
-  `backend/supabase/verify_setup.sql` reports **9/9 PASS** (TOTAL PASS),
+  `backend/supabase/verify_setup.sql` reports 12/12 + TOTAL PASS,
   and the owner confirmed the live sign-up → data-persists journey works
   in the app. Re-run `verify_setup.sql` after any future schema change;
   the unit suite alone does not prove the live database is correct.

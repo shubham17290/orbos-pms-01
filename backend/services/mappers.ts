@@ -1,6 +1,7 @@
 import type {
   ActivityLog,
   Goal,
+  Note,
   GoalCategory,
   GoalStatus,
   Habit,
@@ -248,6 +249,37 @@ export function mapProfile(row: ProfileRow): User {
     dateFormat: row.date_format,
     timeFormat: row.time_format,
     weekStartsOn: row.week_starts_on,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export interface NoteRow {
+  id: string;
+  user_id: string;
+  title: string;
+  body: string;
+  category: string;
+  pinned: boolean;
+  archived: boolean;
+  tags: string[];
+  goal_id: string | null;
+  task_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export function mapNote(row: NoteRow): Note {
+  return {
+    id: row.id,
+    title: row.title,
+    body: row.body,
+    category: row.category,
+    pinned: row.pinned,
+    archived: row.archived,
+    tags: row.tags ?? [],
+    goalId: row.goal_id,
+    taskId: row.task_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

@@ -51,7 +51,9 @@ function habitFixture(overrides: Partial<Habit> = {}): Habit {
     category: 'Personal Development',
     frequency: 'daily',
     targetDays: [],
-    startDate: toDateKey(new Date(now.getFullYear(), now.getMonth(), 1)),
+    // Calendar toggle tests navigate to the previous month (always fully
+    // past): the habit must start on or before that month's days to apply.
+    startDate: toDateKey(new Date(now.getFullYear(), now.getMonth() - 1, 1)),
     reminderPreference: false,
     active: true,
     createdAt: '2026-11-01T00:00:00.000Z',
@@ -72,12 +74,12 @@ function entryFixture(date: string): HabitEntry {
 
 function dayKey(dayOfMonth: number): string {
   const now = new Date();
-  return toDateKey(new Date(now.getFullYear(), now.getMonth(), dayOfMonth));
+  return toDateKey(new Date(now.getFullYear(), now.getMonth() - 1, dayOfMonth));
 }
 
 function cellTitle(dayOfMonth: number, done: number, total: number): string {
   const now = new Date();
-  return `${format(new Date(now.getFullYear(), now.getMonth(), dayOfMonth), 'MMM d')}: ${done}/${total} complete`;
+  return `${format(new Date(now.getFullYear(), now.getMonth() - 1, dayOfMonth), 'MMM d')}: ${done}/${total} complete`;
 }
 
 describe('HabitsPage form dialog (M3, M4, M8)', () => {
@@ -153,6 +155,8 @@ describe('HabitsPage monthly calendar cells (M9)', () => {
 
   it('calendar cells are buttons, and clicking a completed day un-completes that habit', async () => {
     render(<HabitsPage />);
+    // Helpers target the previous month (always fully past) — navigate there.
+    fireEvent.click(await screen.findByRole('button', { name: 'Previous month' }));
     const doneCell = await screen.findByTitle(cellTitle(15, 1, 1));
 
     expect(doneCell.tagName).toBe('BUTTON');

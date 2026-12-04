@@ -102,6 +102,25 @@ export interface Routine {
 }
 
 /* ------------------------------------------------------------------ */
+/* Notes                                                              */
+/* ------------------------------------------------------------------ */
+
+export interface Note {
+  id: string;
+  title: string;
+  /** Markdown body (rendered client-side; never raw HTML). */
+  body: string;
+  category: string;
+  pinned: boolean;
+  archived: boolean;
+  tags: string[];
+  goalId: string | null;
+  taskId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/* ------------------------------------------------------------------ */
 /* Activity log                                                       */
 /* ------------------------------------------------------------------ */
 
