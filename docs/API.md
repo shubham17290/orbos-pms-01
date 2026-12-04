@@ -361,9 +361,10 @@ and returns the assistant reply plus **proposed** actions.
 | `executeApprovedAction(id)` | Runs the approved action through the REAL service functions (createTask/createGoal/createMilestone/updateTask/createEvent), records the actual outcome as `executed` + result or `failed` + error (spec §13 steps 7–10). |
 | `rejectAction(id)` | Marks a proposal rejected — nothing executes. |
 
-AI configuration (server-side env only): `AI_PROVIDER` (`openai` |
-`anthropic`), `AI_API_KEY`, `AI_MODEL`, optional `AI_BASE_URL`. Unset →
-the assistant surfaces an honest `configuration_error`; nothing is faked.
+AI configuration (server-side env only): `AI_PROVIDER` (`gemini` |
+`openai` | `anthropic`; Gemini free tier works with `AI_MODEL=gemini-2.5-flash`),
+`AI_API_KEY`, `AI_MODEL`, optional `AI_BASE_URL`. Unset → the assistant
+surfaces an honest `configuration_error`; nothing is faked.
 
 ### Activity log service
 

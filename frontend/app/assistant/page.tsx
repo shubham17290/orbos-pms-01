@@ -24,7 +24,7 @@ import { ActionCard } from '@/features/assistant/components/action-card';
 import { ChatMessage } from '@/features/assistant/components/chat-message';
 
 const UNCONFIGURED_HINT =
-  'The AI assistant is not configured yet. Set AI_PROVIDER, AI_API_KEY and AI_MODEL as server-side environment variables to enable it.';
+  'The AI assistant is not configured yet. Set AI_PROVIDER (gemini, openai or anthropic), AI_API_KEY and AI_MODEL as server-side environment variables to enable it.';
 
 interface ProposalPayload {
   tool: string;

@@ -83,3 +83,60 @@ describe('llm-client providers', () => {
     await expect(client.chatComplete([{ role: 'user', content: 'hi' }])).rejects.toThrow('quota exceeded');
   });
 });
+
+describe('llm-client Gemini provider', () => {
+  const ORIGINAL_ENV_2 = { ...process.env };
+  afterEach(() => {
+    process.env = { ...ORIGINAL_ENV_2 };
+    vi.restoreAllMocks();
+    vi.resetModules();
+  });
+
+  it('accepts AI_PROVIDER=gemini and defaults to a flash model', async () => {
+    process.env.AI_API_KEY = 'test-key';
+    process.env.AI_PROVIDER = 'gemini';
+    const client = await loadClient();
+    expect(client.isLlmConfigured()).toBe(true);
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Hi from Gemini' }] } }] }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await client.chatComplete([
+      { role: 'system', content: 'sys prompt' },
+      { role: 'user', content: 'hello' },
+      { role: 'assistant', content: 'earlier answer' },
+    ]);
+    expect(result.content).toBe('Hi from Gemini');
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent');
+    expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe('test-key');
+    const body = JSON.parse(String(init.body)) as {
+      systemInstruction: { parts: Array<{ text: string }> };
+      contents: Array<{ role: string; parts: Array<{ text: string }> }>;
+      generationConfig: { maxOutputTokens: number };
+    };
+    expect(body.systemInstruction.parts[0].text).toBe('sys prompt');
+    expect(body.contents).toEqual([
+      { role: 'user', parts: [{ text: 'hello' }] },
+      { role: 'model', parts: [{ text: 'earlier answer' }] },
+    ]);
+    // Padded budget: thinking tokens share it on 2.5-family models.
+    expect(body.generationConfig.maxOutputTokens).toBeGreaterThanOrEqual(2048);
+  });
+
+  it('wraps Gemini quota errors with the provider message', async () => {
+    process.env.AI_API_KEY = 'test-key';
+    process.env.AI_PROVIDER = 'gemini';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ error: { code: 429, message: 'RESOURCE_EXHAUSTED: free tier limit' } }), { status: 429 }),
+      ),
+    );
+    const client = await loadClient();
+    await expect(client.chatComplete([{ role: 'user', content: 'hi' }])).rejects.toThrow('free tier limit');
+  });
+});
