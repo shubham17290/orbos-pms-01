@@ -17,6 +17,8 @@ const mockUpdateTask = vi.fn<(id: string, input: unknown) => Promise<Task>>(
 vi.mock('@/hooks/use-planner-data', () => ({
   useTasks: () => mockUseTasks(),
   useGoals: () => mockUseGoals(),
+  // Events arrived with migration 8; these fixtures have none.
+  useEvents: () => ({ data: [], loading: false, error: null, reload: () => {} }),
 }));
 vi.mock('@/hooks/use-data-refresh', () => ({
   useDataRefresh: () => ({ version: 0, notifyDataChanged: mockNotify }),
@@ -93,12 +95,12 @@ describe('CalendarPage goals and copy (M12)', () => {
     });
   });
 
-  it('says "Add task", not "Add event" (M12)', async () => {
+  it('offers both "Add task" and "Add event" (updated by migration 8: the calendar now hosts scheduled events, spec Module 06)', async () => {
     const user = userEvent.setup();
     render(<CalendarPage />);
     await user.click(screen.getByText('15'));
     expect(screen.getByText('Mid-month task')).toBeInTheDocument();
-    expect(screen.queryByText('Add event')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Add event' }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('button', { name: 'Add task' }).length).toBeGreaterThan(0);
   });
 

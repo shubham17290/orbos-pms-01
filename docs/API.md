@@ -40,21 +40,21 @@ without them throws an `ApiError` with code `configuration_error`.
 
 ### Database setup
 
-The database is 10 tables in the `public` schema, all owner-scoped with row
+The database is 11 tables in the `public` schema, all owner-scoped with row
 level security: `goals`, `goal_milestones`, `tasks`, `profiles`, `habits`,
-`habit_entries`, `routines`, `routine_activities`, `activity_logs`, `notes`.
-The migrations live in `backend/supabase/migrations/` (in order: core tables,
-per-user scoping, habits/routines/activity/profiles, drop avatar_url,
-manual progress, notes).
+`habit_entries`, `routines`, `routine_activities`, `activity_logs`, `notes`,
+`calendar_events`. The migrations live in `backend/supabase/migrations/`
+(in order: core tables, per-user scoping, habits/routines/activity/profiles,
+drop avatar_url, manual progress, notes, status taxonomy, calendar events).
 
 - Fresh project, one shot: paste `backend/supabase/full_setup.sql` into the
-  Supabase SQL Editor and run it. It applies the six migrations in order
+  Supabase SQL Editor and run it. It applies the eight migrations in order
   and ends with `NOTIFY pgrst, 'reload schema'` so the API picks the tables
   up immediately. Re-running it is safe. Never run migration 1 on its own:
   it grants `anon` full CRUD, and only migration 2 takes that away.
 - Verify it: paste `backend/supabase/verify_setup.sql` into the SQL Editor
-  and run it. It only reads the catalog and reports 12 checks — tables exist,
-  RLS on, 40 owner policies and no `anon` policies left, `anon` has no
+  and run it. It only reads the catalog and reports 14 checks — tables exist,
+  RLS on, 44 owner policies and no `anon` policies left, `anon` has no
   grants, `authenticated` has full CRUD, `user_id` is NOT NULL, the
   `habit_entries` uniqueness guard, foreign keys to `auth.users`,
   indexes, `goals.manual_progress` present (migration 5), and
@@ -155,6 +155,8 @@ Migrations, in order:
 | `20261127120000_drop_avatar_url.sql` | drops `profiles.avatar_url` |
 | `20261127120001_add_manual_progress.sql` | `goals.manual_progress` |
 | `20261204120000_create_notes.sql` | `notes` (pinned/archived/tags, goal/task links) |
+| `20261204120100_align_status_taxonomy.sql` | widened goal/task status CHECKs (D4) |
+| `20261204120200_create_calendar_events.sql` | `calendar_events` (start/end, all-day, categories) |
 
 ## Auth & per-user data
 
@@ -327,6 +329,19 @@ manually set progress. See [Behaviour notes](#behaviour-notes).
 Notes carry no activity-log entries yet (the activity type vocabulary has no
 note kinds); adding them is a small follow-up migration.
 
+### Events service
+
+`backend/services/events.service.ts`
+
+| Function | Description |
+|---|---|
+| `fetchEvents(range?)` | The caller's events, soonest first. Optional inclusive `from`/`to` range on `start_time` for month/week/day reads. |
+| `fetchEvent(id)` | One event, or `null`. |
+| `createEvent(input)` | Creates an event (`title`, `description`, `category`, `startTime`, `endTime`, `allDay`). Inverted ranges throw `ValidationError`. |
+| `updateEvent(id, patch)` | Partial update; checks the effective range; bumps `updated_at`. Throws `NotFoundError` for a missing/foreign id. |
+| `deleteEvent(id)` | Deletes the event. Throws `NotFoundError` for a missing/foreign id. |
+| `eventsOverlap(a, b)` / `findEventConflicts(candidate, events)` | Pure conflict helpers (spec Module 05): two timed events conflict on any overlap; all-day events are excluded by design. |
+
 ### Activity log service
 
 `backend/services/activity.service.ts`
@@ -409,7 +424,7 @@ project. It checks, in order:
 5. RLS / constraint / cascade smoke (asserted on row counts, not
    exceptions — `psql` prints SQL errors but does not raise, so a rejected
    statement is proven by the count staying put): `anon` is blocked from
-   all 10 tables; a second user reads 0 rows, cannot update/delete/insert-as
+   all 11 tables; a second user reads 0 rows, cannot update/delete/insert-as
    the first user's rows, but can CRUD their own; the owner can CRUD their
    own rows; foreign keys are enforced (including `user_id` → `auth.users`);
    the `habit_entries (habit_id, date)` unique constraint and the
