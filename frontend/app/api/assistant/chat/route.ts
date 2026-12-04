@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
 import { ApiError } from '@backend/lib/errors';
 import { isLlmConfigured } from '@backend/lib/ai/llm-client';
-import { createUserScopedClient, gatherReadContext } from '@backend/lib/ai/tools';
+import { createUserScopedClient, gatherReadContext, verifyAccessToken } from '@backend/lib/ai/tools';
 import { runAssistantTurn } from '@backend/lib/ai/orchestrator';
 
 export const dynamic = 'force-dynamic';
@@ -44,12 +43,10 @@ export async function POST(request: Request) {
   }
 
   // Verify the token and get the authenticated identity server-side.
-  // The token MUST be passed explicitly: getUser() without an argument reads
-  // the client's stored session, which never exists server-side
-  // (persistSession: false) — it would reject every valid token.
-  const authClient = createUserScopedClient(supabaseUrl, anonKey, accessToken);
-  const { data: userData, error: userError } = await authClient.auth.getUser(accessToken);
-  if (userError || !userData?.user) {
+  // Verified with a clean client (see verifyAccessToken for why the
+  // token-scoped client must NOT be used for this call).
+  const user = await verifyAccessToken(supabaseUrl, anonKey, accessToken);
+  if (!user) {
     return NextResponse.json({ error: { code: 'unauthenticated', message: 'Your session has expired. Sign in again.' } }, { status: 401 });
   }
 
