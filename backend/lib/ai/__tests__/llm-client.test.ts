@@ -111,7 +111,7 @@ describe('llm-client Gemini provider', () => {
     ]);
     expect(result.content).toBe('Hi from Gemini');
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent');
+    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent');
     expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe('test-key');
     const body = JSON.parse(String(init.body)) as {
       systemInstruction: { parts: Array<{ text: string }> };
