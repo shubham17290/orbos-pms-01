@@ -1,5 +1,6 @@
 import {
   Activity,
+  BarChart3,
   Calendar,
   CalendarRange,
   CheckSquare,
@@ -28,6 +29,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/routines', label: 'Routines', icon: ListChecks },
   { href: '/notes', label: 'Notes', icon: StickyNote },
   { href: '/activity', label: 'Activity', icon: Activity },
+  { href: '/insights', label: 'Insights', icon: BarChart3 },
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
 
