@@ -70,6 +70,7 @@ export const taskFormSchema = z.object({
     .regex(/^(\d{2}:\d{2})?$/, 'Use a valid time')
     .or(z.literal('')),
   goalId: z.string(),
+  recurrence: z.enum(['daily', 'weekly', 'monthly']).or(z.literal('')),
 });
 
 export type TaskFormValues = z.infer<typeof taskFormSchema>;

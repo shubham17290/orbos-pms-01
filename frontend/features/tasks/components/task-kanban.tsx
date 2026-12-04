@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarDays, ChevronRight, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import { CalendarDays, Repeat, ChevronRight, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -86,6 +86,12 @@ export function TaskKanban({ tasks, today, goalTitles, onMove, onEdit, onDelete 
                         </span>
                       )}
                       {goalTitle && <span className="block max-w-full truncate">{goalTitle}</span>}
+                      {task.recurrence && (
+                        <span className="inline-flex items-center gap-1" title={`Repeats ${task.recurrence}`}>
+                          <Repeat className="h-3.5 w-3.5" aria-hidden />
+                          Repeats {task.recurrence}
+                        </span>
+                      )}
                       <Badge variant="outline" className="font-medium">
                         {task.category}
                       </Badge>

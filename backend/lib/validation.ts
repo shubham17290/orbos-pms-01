@@ -12,6 +12,7 @@ import type {
   GoalStatus,
   HabitFrequency,
   Priority,
+  RecurrenceRule,
   TaskStatus,
 } from '../types/planner';
 import { ValidationError } from './errors';
@@ -100,6 +101,7 @@ export const taskInputSchema = z.object({
   dueTime: nullableTimeSchema,
   goalId: nullableUuidSchema,
   parentTaskId: nullableUuidSchema.optional(),
+  recurrence: z.enum(['daily', 'weekly', 'monthly'] as [RecurrenceRule, ...RecurrenceRule[]]).nullable().optional(),
 });
 
 export const taskPatchSchema = z.object({
@@ -112,6 +114,7 @@ export const taskPatchSchema = z.object({
   dueTime: nullableTimeSchema.optional(),
   goalId: nullableUuidSchema.optional(),
   parentTaskId: nullableUuidSchema.optional(),
+  recurrence: z.enum(['daily', 'weekly', 'monthly'] as [RecurrenceRule, ...RecurrenceRule[]]).nullable().optional(),
 });
 
 /* ------------------------------------------------------------------ */

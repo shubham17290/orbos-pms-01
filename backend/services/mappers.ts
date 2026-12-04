@@ -60,6 +60,7 @@ export interface TaskRow {
   due_time: string | null;
   goal_id: string | null;
   parent_task_id: string | null;
+  recurrence?: Task['recurrence'] | null;
   completed_at: string | null;
   created_at: string;
   updated_at: string;
@@ -175,6 +176,7 @@ export function mapTask(row: TaskRow): Task {
     dueTime: row.due_time ? row.due_time.slice(0, 5) : null,
     goalId: row.goal_id,
     parentTaskId: row.parent_task_id,
+    recurrence: row.recurrence ?? null,
     completedAt: row.completed_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

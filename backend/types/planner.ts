@@ -35,6 +35,8 @@ export interface Goal {
   updatedAt: string;
 }
 
+export type RecurrenceRule = 'daily' | 'weekly' | 'monthly';
+
 export interface Task {
   id: string;
   title: string;
@@ -46,6 +48,9 @@ export interface Task {
   dueTime: string | null;
   goalId: string | null;
   parentTaskId: string | null;
+  /** Recurrence rule; the next occurrence is spawned by the service on
+   * completion. null/undefined = one-off task. */
+  recurrence?: RecurrenceRule | null;
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
