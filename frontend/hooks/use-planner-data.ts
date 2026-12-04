@@ -2,8 +2,9 @@
 
 import { useAsyncResource } from '@/hooks/use-async-resource';
 import { fetchGoal, fetchGoals } from '@backend/services/goals.service';
+import { fetchNotes } from '@backend/services/notes.service';
 import { fetchTasks } from '@backend/services/tasks.service';
-import type { Goal, Task } from '@backend/types/planner';
+import type { Goal, Note, Task } from '@backend/types/planner';
 
 // Re-exported so existing importers of `useAsyncResource` from this module
 // keep working; the implementation lives in '@/hooks/use-async-resource'.
@@ -20,4 +21,8 @@ export function useGoal(id: string) {
 
 export function useTasks() {
   return useAsyncResource<Task[]>('tasks', fetchTasks);
+}
+
+export function useNotes() {
+  return useAsyncResource<Note[]>('notes', fetchNotes);
 }

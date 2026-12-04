@@ -7,6 +7,7 @@ import {
   ListChecks,
   Repeat,
   Settings,
+  StickyNote,
   Target,
   type LucideIcon,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/calendar', label: 'Calendar', icon: Calendar },
   { href: '/habits', label: 'Habits', icon: Repeat },
   { href: '/routines', label: 'Routines', icon: ListChecks },
+  { href: '/notes', label: 'Notes', icon: StickyNote },
   { href: '/activity', label: 'Activity', icon: Activity },
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
