@@ -22,6 +22,14 @@ import { deleteGoal, createMilestone, updateMilestone, deleteMilestone } from '@
 import { milestoneFormSchema, type MilestoneFormValues } from '@/lib/validations/planner';
 import { GoalFormDialog } from '@/features/goals/components/goal-form-dialog';
 import { TaskFormDialog } from '@/features/tasks/components/task-form-dialog';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb';
 import { useRouter } from 'next/navigation';
 import { notFound } from 'next/navigation';
 import { Target, Plus, Edit, Trash2, CheckCircle2, Clock, Calendar, ArrowLeft } from 'lucide-react';
@@ -119,6 +127,20 @@ export default function GoalDetailPage({ params, searchParams }: { params: { id:
       <div className="space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
+            {/* Spec §4: breadcrumb navigation on detail pages. */}
+            <Breadcrumb className="mb-2">
+              <BreadcrumbList>
+                <BreadcrumbItem>
+                  <BreadcrumbLink asChild>
+                    <a href="/goals" className="text-caption hover:text-foreground">My Goals</a>
+                  </BreadcrumbLink>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator />
+                <BreadcrumbItem>
+                  <BreadcrumbPage className="max-w-[16rem] truncate text-caption sm:max-w-xs">{g.title}</BreadcrumbPage>
+                </BreadcrumbItem>
+              </BreadcrumbList>
+            </Breadcrumb>
             <button
               type="button"
               onClick={() => {
