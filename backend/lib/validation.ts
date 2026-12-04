@@ -266,6 +266,60 @@ export const routineActivityPatchSchema = z.object({
 });
 
 /* ------------------------------------------------------------------ */
+/* Notes                                                              */
+/* ------------------------------------------------------------------ */
+
+/** Tags: trimmed, non-empty, <= 32 chars each, <= 20 tags, de-duplicated
+ * case-insensitively (first spelling wins). The DB enforces the count
+ * (migration 6); per-tag rules live here because Postgres CHECK
+ * constraints cannot contain subqueries over array elements. */
+export const noteTagsSchema = z
+  .array(
+    z
+      .string()
+      .trim()
+      .min(1, 'Tags cannot be empty')
+      .max(32, 'Keep each tag under 32 characters'),
+  )
+  .max(20, 'Use at most 20 tags')
+  .transform((tags) => {
+    const seen = new Set<string>();
+    const unique: string[] = [];
+    for (const tag of tags) {
+      const key = tag.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(tag);
+      }
+    }
+    return unique;
+  });
+
+export const noteBodySchema = z.string().max(50000, 'Keep the note under 50,000 characters');
+
+export const noteInputSchema = z.object({
+  title: titleSchema,
+  body: noteBodySchema,
+  category: categorySchema,
+  pinned: z.boolean().default(false),
+  archived: z.boolean().default(false),
+  tags: noteTagsSchema.default([]),
+  goalId: nullableUuidSchema,
+  taskId: nullableUuidSchema,
+});
+
+export const notePatchSchema = z.object({
+  title: titleSchema.optional(),
+  body: noteBodySchema.optional(),
+  category: categorySchema.optional(),
+  pinned: z.boolean().optional(),
+  archived: z.boolean().optional(),
+  tags: noteTagsSchema.optional(),
+  goalId: nullableUuidSchema.optional(),
+  taskId: nullableUuidSchema.optional(),
+});
+
+/* ------------------------------------------------------------------ */
 /* Activity log                                                       */
 /* ------------------------------------------------------------------ */
 
