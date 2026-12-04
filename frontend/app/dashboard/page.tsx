@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useGoals, useTasks } from '@/hooks/use-planner-data';
+import { useGoals, useTasks, useEvents } from '@/hooks/use-planner-data';
 import { buildDashboardStats } from '@/features/dashboard/utils/dashboard-stats';
-import { todayKey, formatDateKey, formatTimeKey } from '@/lib/dates';
+import { todayKey, formatDateKey, formatTimeKey, toDateKey, formatTimestamp } from '@/lib/dates';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -12,10 +12,11 @@ import { Button } from '@/components/ui/button';
 import { TaskItem } from '@/features/tasks/components/task-item';
 import { TaskFormDialog } from '@/features/tasks/components/task-form-dialog';
 import { GoalFormDialog } from '@/features/goals/components/goal-form-dialog';
-import { Plus, CheckCircle2, Clock, Target, Activity, TrendingUp, Calendar, RefreshCw } from 'lucide-react';
+import { Plus, CheckCircle2, Clock, Target, Activity, TrendingUp, Calendar, RefreshCw, Flame } from 'lucide-react';
 import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { toast } from 'sonner';
 import { toggleHabitEntry, fetchHabits, fetchHabitEntriesForHabits } from '@backend/services/habits.service';
+import { calculateStreak } from '@backend/services/streaks';
 import type { Habit, HabitEntry } from '@backend/types/planner';
 import { cn } from '@/lib/utils';
 import { StatCard } from '@/components/shared/stat-card';
@@ -27,9 +28,11 @@ export default function DashboardPage() {
   const { version, notifyDataChanged } = useDataRefresh();
   const goals = useGoals();
   const tasks = useTasks();
+  const events = useEvents();
   const today = todayKey();
   const [habits, setHabits] = useState<Habit[]>([]);
   const [todayEntries, setTodayEntries] = useState<Record<string, HabitEntry>>({});
+  const [allEntries, setAllEntries] = useState<Record<string, HabitEntry[]>>({});
   const [habitLoading, setHabitLoading] = useState(true);
   const [openTask, setOpenTask] = useState(false);
   const [editingTask, setEditingTask] = useState<import('@backend/types/planner').Task | null>(null);
@@ -43,16 +46,18 @@ export default function DashboardPage() {
         const hs = await fetchHabits();
         if (!active) return;
         setHabits(hs);
-        // One batched habit_entries query for today only (was one
-        // getHabitEntry per habit: 1+N loads).
-        const grouped = await fetchHabitEntriesForHabits(hs.map((h) => h.id), { date: today });
+        // One batched habit_entries query per dashboard view (was one
+        // getHabitEntry per habit: 1+N loads). The unfiltered fetch powers
+        // both today's checkboxes and the streak chips, so no second load.
+        const grouped = await fetchHabitEntriesForHabits(hs.map((h) => h.id));
         const entries: Record<string, HabitEntry> = {};
         for (const h of hs) {
-          const entry = grouped[h.id]?.[0];
+          const entry = (grouped[h.id] ?? []).find((e) => e.date === today);
           if (entry) entries[h.id] = entry;
         }
         if (!active) return;
         setTodayEntries(entries);
+        setAllEntries(grouped);
       } finally {
         if (active) setHabitLoading(false);
       }
@@ -68,6 +73,21 @@ export default function DashboardPage() {
   const stats = useMemo(
     () => buildDashboardStats(goals.data ?? [], tasks.data ?? [], today),
     [goals.data, tasks.data, today],
+  );
+
+  // Streak chips must respect the habit's frequency (spec: custom
+  // frequencies handled correctly — calculateStreak is frequency-aware).
+  const streaks = useMemo(() => {
+    const map: Record<string, { current: number; longest: number }> = {};
+    for (const habit of habits) {
+      map[habit.id] = calculateStreak(habit, allEntries[habit.id] ?? [], today);
+    }
+    return map;
+  }, [habits, allEntries, today]);
+
+  const todayEvents = useMemo(
+    () => (events.data ?? []).filter((event) => toDateKey(new Date(event.startTime)) === today),
+    [events.data, today],
   );
 
   // Stale-while-revalidate: show the skeleton only when there is no data yet,
@@ -248,6 +268,41 @@ export default function DashboardPage() {
             </Card>
           </section>
 
+          {/* Today's Schedule: calendar events (scheduled TIME — distinct
+              from the task deadlines above, spec Module 10). */}
+          <section className="md:col-span-8 lg:col-span-8 animate-fade-in" style={{ animationDelay: '0.12s' }}>
+            <Card className="overflow-hidden">
+              <SectionHeader
+                title="Today&apos;s Schedule"
+                icon={<Calendar className="section-title-icon" />}
+                action={<Button variant="outline" size="sm" asChild><a href="/calendar">Open calendar</a></Button>}
+              />
+              <CardContent className="p-6">
+                {todayEvents.length === 0 ? (
+                  <EmptyState
+                    icon={Calendar}
+                    title="No events scheduled"
+                    description="Your schedule is clear today. Add events from the calendar."
+                  />
+                ) : (
+                  <ul className="space-y-2">
+                    {todayEvents.map((event) => (
+                      <li key={event.id} className="flex items-center gap-3 p-2.5 rounded-lg border border-transparent hover:bg-secondary/50 transition-colors">
+                        <Clock className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+                        <div className="min-w-0 flex-1">
+                          <span className="block text-body font-medium truncate">{event.title}</span>
+                          <span className="text-caption text-muted-foreground">
+                            {event.allDay ? 'All day' : `${formatTimestamp(event.startTime, 'h:mm a')} – ${formatTimestamp(event.endTime, 'h:mm a')}`} · {event.category}
+                          </span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+          </section>
+
           {/* Goals Overview */}
           <section className="md:col-span-4 lg:col-span-4 animate-fade-in" style={{ animationDelay: '0.15s' }}>
             <Card className="overflow-hidden">
@@ -313,7 +368,7 @@ export default function DashboardPage() {
                   <ul className="space-y-3">
                     {habits.map((habit) => {
                       const isApplicable = habit.frequency === 'daily' ||
-                        (habit.frequency === 'weekly' && habit.targetDays.includes(new Date().getDay()));
+                        ((habit.frequency === 'weekly' || habit.frequency === 'custom') && habit.targetDays.includes(new Date().getDay()));
                       const entry = getHabitEntrySync(habit.id, today);
                       const done = entry?.completed ?? false;
                       return (
@@ -324,6 +379,11 @@ export default function DashboardPage() {
                             </span>
                             {!isApplicable && (
                               <span className="text-[10px] text-muted-foreground uppercase tracking-wider">Not today</span>
+                            )}
+                            {isApplicable && (streaks[habit.id]?.current ?? 0) > 0 && (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-primary" title="Current streak">
+                                <Flame className="h-3 w-3" aria-hidden /> {streaks[habit.id].current}
+                              </span>
                             )}
                           </div>
                           <Button

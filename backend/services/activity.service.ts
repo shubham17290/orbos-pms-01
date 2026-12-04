@@ -16,6 +16,8 @@ export interface ActivityInput {
 export interface FetchActivitiesOptions {
   /** Server-side type filter — exactly equivalent to the old client-side filter. */
   type?: ActivityLog['type'];
+  /** Server-side period filter: only rows created at/after this ISO timestamp. */
+  since?: string;
   /** Zero-based offset of the first row to return. */
   from?: number;
   /** Maximum rows to return. Omit for the uncapped call (the export backup). */
@@ -36,6 +38,7 @@ export async function fetchActivities(options?: FetchActivitiesOptions): Promise
     .select('*')
     .eq('user_id', userId);
   if (options?.type) query = query.eq('type', options.type);
+  if (options?.since) query = query.gte('created_at', options.since);
   query = query.order('created_at', { ascending: false });
   if (options?.limit !== undefined) {
     const from = options.from ?? 0;

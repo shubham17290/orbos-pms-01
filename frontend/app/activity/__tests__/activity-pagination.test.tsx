@@ -88,7 +88,7 @@ describe('ActivityPage pagination', () => {
     await user.click(screen.getByRole('button', { name: 'Load more' }));
     await waitFor(() => expect(rowTitles()).toHaveLength(200));
 
-    await user.click(screen.getByRole('combobox'));
+    await user.click(screen.getByRole('combobox', { name: 'Filter by type' }));
     await user.click(await screen.findByRole('option', { name: 'Task completed' }));
     await waitFor(() => expect(rowTitles()).toHaveLength(100));
     expect(mockFetchActivities).toHaveBeenLastCalledWith({ type: 'task_completed', from: 0, limit: 100 });

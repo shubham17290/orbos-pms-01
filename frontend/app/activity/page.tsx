@@ -32,6 +32,9 @@ export default function ActivityPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<'all' | ActivityLog['type']>('all');
+  // Server-side period filter: 'all' loads everything, 7/30 restrict with
+  // created_at >= now - N days.
+  const [filterPeriod, setFilterPeriod] = useState<'all' | '7' | '30'>('all');
   const [hasMore, setHasMore] = useState(false);
 
   // A filter change resets to page 1 (offset 0); a data refresh does too.
@@ -46,8 +49,13 @@ export default function ActivityPage() {
         // Server-side type filter + .range() page: activity_logs is
         // append-only, so the page no longer loads and renders every row.
         const from = reset ? 0 : currentLength;
+        const since =
+          filterPeriod === 'all'
+            ? undefined
+            : new Date(Date.now() - Number(filterPeriod) * 24 * 60 * 60 * 1000).toISOString();
         const acts = await fetchActivities({
           type: filterType === 'all' ? undefined : filterType,
+          since,
           from,
           limit: PAGE_SIZE,
         });
@@ -60,7 +68,7 @@ export default function ActivityPage() {
         setLoadingMore(false);
       }
     },
-    [filterType],
+    [filterType, filterPeriod],
   );
 
   useEffect(() => {
@@ -99,8 +107,18 @@ export default function ActivityPage() {
         <CardHeader className="pb-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="flex items-center gap-2">
+              <Select value={filterPeriod} onValueChange={(v) => setFilterPeriod(v as 'all' | '7' | '30')}>
+                <SelectTrigger aria-label="Filter by period" className="w-[150px]">
+                  <SelectValue placeholder="All time" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All time</SelectItem>
+                  <SelectItem value="7">Last 7 days</SelectItem>
+                  <SelectItem value="30">Last 30 days</SelectItem>
+                </SelectContent>
+              </Select>
               <Select value={filterType} onValueChange={(v) => setFilterType(v as any)}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Filter by type">
                   <SelectValue placeholder="All activity" />
                 </SelectTrigger>
                 <SelectContent>
